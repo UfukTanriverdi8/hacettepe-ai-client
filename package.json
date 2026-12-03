@@ -1,7 +1,7 @@
 {
   "name": "hacettepe-ai-client",
   "private": true,
-  "version": "3.4.1",
+  "version": "3.4.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,7 +15,8 @@
     "check:citations": "node scripts/check-citations.mjs",
     "check:example-questions": "node scripts/check-example-questions.mjs",
     "check:stream-outcome": "node scripts/check-stream-outcome.mjs",
-    "check:feedback-done": "node scripts/check-feedback-done.mjs"
+    "check:feedback-done": "node scripts/check-feedback-done.mjs",
+    "check:limit-notice": "node scripts/check-limit-notice.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.3.0",

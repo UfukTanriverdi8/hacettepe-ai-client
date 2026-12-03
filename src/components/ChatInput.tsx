@@ -3,6 +3,7 @@ import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
 import type { Dispatch, FormEvent, SetStateAction } from 'react'
 import { toast } from 'react-toastify'
 import { Button } from '@/components/ui/button'
+import { limitNoticeText, parseSpendLimit } from '../limitNotice'
 import { settleAnswer, settlementPatch } from '../streamOutcome'
 import type { Language, Message, StreamEvent } from '../types'
 
@@ -199,15 +200,22 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
                     // the backend saw it. The generic error would invite an instant retry, and each
                     // retry extends the block, so say what happened and hand the question back, the
                     // way the message limit above does.
+                    // The backend's own spend limit is also a 429, with a JSON body saying which
+                    // limit and for how long (src/limitNotice.ts). WAF's has no body, so a body
+                    // that does not parse falls through to the generic rate-limit text.
+                    const spendLimit = parseSpendLimit(await response.json().catch(() => null))
                     setChatHistory((prevHistory) =>
                         prevHistory.filter(
                             (message) => message.id !== aiMessageId && message.id !== humanMessageId,
                         ),
                     )
-                    toast.info(RATE_LIMIT_MESSAGE[language], {
-                        position: 'top-center',
-                        className: 'custom-toast',
-                    })
+                    toast.info(
+                        spendLimit ? limitNoticeText(spendLimit, language) : RATE_LIMIT_MESSAGE[language],
+                        {
+                            position: 'top-center',
+                            className: 'custom-toast',
+                        },
+                    )
                     // Text typed while the request was pending wins over the old question.
                     setInputValue((current) => (current.trim() ? current : currentQuestion))
                     return

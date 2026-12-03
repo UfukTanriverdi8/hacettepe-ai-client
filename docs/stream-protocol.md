@@ -34,9 +34,11 @@ Clearing `answer` on `discard` is what keeps a retracted preamble from coming ba
 
 The placeholder carries `inFlight: true` until `settle()` clears it. A reload mid-stream is the only way to keep it set, so on load `recoverInterrupted` treats such a message as cut off. With no text yet, the note alone shows. Histories from 3.3.0 and earlier have no `inFlight`, and only their stuck placeholders get the same repair. An old half-streamed answer looks exactly like an old unsaved one, so it is left alone.
 
-A 429 (WAF's `ChatRateLimit`, or Lambda's concurrency cap) never reaches `settle()`. The question and its placeholder leave the history, a toast says to wait, and the question goes back into the input unless something new was typed meanwhile.
+A 429 (WAF's `ChatRateLimit`, Lambda's concurrency cap, or the backend's spend limit) never reaches `settle()`. The question and its placeholder leave the history, a toast says to wait, and the question goes back into the input unless something new was typed meanwhile.
 
-The notes are flags, worded in `ChatMessage` at render time, so a language switch re-words them. `npm run check:stream-outcome` checks both functions. The `verify-ui-visually` mock has a mode for each ending (`cutoff`, `nodone`, `unsaved`, `discard-cutoff`, `empty`, `ratelimit`).
+The spend limit is told apart by its body, `{"error": "spend_limit", "scope": "hour" | "day", "retry_after": <seconds>, "message": ...}`, sent with a `Retry-After` header. `parseSpendLimit` in `src/limitNotice.ts` accepts only that exact shape, and `limitNoticeText` words it in the interface language: the limit that was reached and the wait, rounded up to whole minutes for the hourly cap and whole hours for the daily one. WAF's block has no body and Lambda's throttle has a different one, so both keep the generic "wait a few minutes" toast. The day limit rolls over at 03:00 Istanbul time, which is why the wait is given in hours and not as a clock time. `npm run check:limit-notice` checks both functions. A 503 from the same route (the backend could not read its counters) is not a 429 and shows the generic error.
+
+The notes are flags, worded in `ChatMessage` at render time, so a language switch re-words them. `npm run check:stream-outcome` checks both functions. The `verify-ui-visually` mock has a mode for each ending (`cutoff`, `nodone`, `unsaved`, `discard-cutoff`, `empty`, `ratelimit`, `limithour`, `limitday`).
 
 ## Source bubbles
 

@@ -157,7 +157,12 @@ Placement rules and how a bubble behaves on mouse, keyboard and touch: `docs/str
 1. Add the human message to history, with an id (`aiMessageId - 1`) so a 429 can remove it
 2. Add placeholder message with a unique ID and `inFlight: true` (cycling animated loading messages)
 3. `fetch` the stream, then patch that one placeholder repeatedly as events arrive. A 429 instead
-   removes both messages, shows a rate-limit toast and puts the question back in the input
+   removes both messages, shows a rate-limit toast and puts the question back in the input. The
+   backend's own spend limit is a 429 too, with a JSON body `{"error": "spend_limit", "scope":
+   "hour" | "day", "retry_after": <seconds>}`; `src/limitNotice.ts` turns it into a toast that
+   names the limit and the wait, and a 429 with no such body (WAF's, Lambda's) keeps the generic
+   text. The body's field names are the backend's contract (its `app/main.py`
+   `spend_cap_response`), so change them there and here together
 4. When the stream ends, cleanly or by throwing, `settle()` runs once: `settleAnswer`
    (`src/streamOutcome.ts`) keeps a complete answer, keeps partial text flagged `interrupted`, or
    replaces a message with no text (or an `error` event's) with the localized error.

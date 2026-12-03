@@ -9,6 +9,8 @@
 //   fallback  what the backend sends when its tool loop runs out of turns
 //   slow      like answer, but a 400ms gap between lines, to prove streaming is unbuffered
 //   ratelimit answers 429 with no body, like WAF's ChatRateLimit
+//   limithour answers 429 with the backend's spend-limit body for the hourly cap (25 minutes left)
+//   limitday  the same for the daily cap (5 hours left)
 //   cutoff    answer up to its third token, then the connection drops
 //   nodone    every answer event except done, then a clean end
 //   unsaved   answer, but done carries no timestamp (the server's write failed)
@@ -76,6 +78,13 @@ const streams = {
         { type: 'status', message: 'searching the knowledge base...' },
     ],
     ratelimit: [],
+    limithour: [],
+    limitday: [],
+}
+// The backend's spend-limit 429 (app/main.py spend_cap_response in hacettepe-ai-backend).
+const SPEND_LIMITS = {
+    limithour: { scope: 'hour', retry_after: 1500 },
+    limitday: { scope: 'day', retry_after: 5 * 3600 },
 }
 // Modes whose stream ends with a dropped connection rather than a clean end.
 const DROPPED = new Set(['cutoff', 'discard-cutoff'])
@@ -131,6 +140,20 @@ http.createServer((req, res) => {
         }
         if (requestMode === 'ratelimit') {
             res.writeHead(429).end()
+            return
+        }
+        if (SPEND_LIMITS[requestMode]) {
+            const limit = SPEND_LIMITS[requestMode]
+            res.writeHead(429, {
+                'Content-Type': 'application/json',
+                'Retry-After': String(limit.retry_after),
+            }).end(
+                JSON.stringify({
+                    error: 'spend_limit',
+                    ...limit,
+                    message: `The ${limit.scope}ly usage limit has been reached.`,
+                }),
+            )
             return
         }
         res.writeHead(200, { 'Content-Type': 'application/x-ndjson' })
