@@ -58,10 +58,10 @@
   },
   "overrides": {
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.3"
+      "minimatch": "11.0.11"
     },
     "@ts-morph/common": {
-      "minimatch": "11.0.3"
+      "minimatch": "11.0.11"
     }
   }
 }
