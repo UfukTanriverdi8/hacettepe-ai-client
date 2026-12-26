@@ -42,16 +42,20 @@ jobs:
         with:
           role-to-assume: ${{ env.ROLE_ARN }}
           aws-region: us-east-1
-      # Hashed assets first, so the new index.html never names a file that is not there yet.
-      # Nothing is deleted: a browser with the old index.html open still asks for its bundle.
+      # Only assets/ has a content hash in each name, so only it may be cached for a year. The
+      # other files keep their names between builds (the icons, config.json, index.html) and
+      # are checked on every request.
+      # Assets first and index.html last, so the new page never names a file that is not there
+      # yet. Nothing is deleted: a browser with the old index.html open still asks for its bundle.
       - name: Upload
         run: |
-          aws s3 cp dist "s3://$BUCKET" --recursive --exclude index.html --exclude config.json \
+          aws s3 cp dist/assets "s3://$BUCKET/assets" --recursive \
             --cache-control "public, max-age=31536000, immutable" --only-show-errors
+          aws s3 cp dist "s3://$BUCKET" --recursive --exclude "assets/*" --exclude index.html \
+            --cache-control no-cache --only-show-errors
           aws s3 cp dist/index.html "s3://$BUCKET/index.html" --cache-control no-cache --only-show-errors
-          aws s3 cp dist/config.json "s3://$BUCKET/config.json" --cache-control no-cache --only-show-errors
           aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" \
-            --paths "/assets/*" "/index.html" "/config.json" --query Invalidation.Id --output text
+            --paths "/*" --query Invalidation.Id --output text
       # Reads the names from the page just built, not the page served, which an edge may
       # still hold in its previous version for a moment.
       - name: Check every file the page names is served

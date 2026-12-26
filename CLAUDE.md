@@ -328,7 +328,8 @@ which is enough because the pieces worth checking have no DOM in them:
 `.github/workflows/deploy.yml` does it: a push to `dev` deploys staging
 (`https://dbgfaw6m4zsp7.cloudfront.net`), and a merge into `main` deploys production. Nothing
 is deployed by hand. The workflow uploads `dist/` to the bucket and clears the CloudFront
-cache, using a short-lived AWS login that can do only that. It never deletes files, since a
+cache, using a short-lived AWS login that can do only that. Only `assets/` is cached for a year, because its file names
+carry a content hash; a file added to `public/` is checked on every request. It never deletes files, since a
 browser with the old `index.html` open still asks for its bundle.
 
 The bucket, CloudFront and that login come from the backend repo's CDK stacks. Their names are
