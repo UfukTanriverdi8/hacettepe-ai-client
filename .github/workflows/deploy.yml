@@ -1,0 +1,82 @@
+name: Deploy
+
+# dev deploys staging, main deploys production. The bucket, CloudFront and the role this
+# assumes are all created by the backend repo's CDK stacks (infra/stacks/ci_stack.py there);
+# this workflow only uploads files. No secret is stored: AWS trusts GitHub's signed token for
+# these two branches alone.
+on:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    if: github.ref_name == 'dev' || github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    # No checkout and no npm here: this job holds AWS access, so it runs no repository or
+    # third-party package code.
+    permissions:
+      id-token: write
+    env:
+      ROLE_ARN: ${{ github.ref_name == 'main' && vars.PRODUCTION_ROLE_ARN || vars.STAGING_ROLE_ARN }}
+      BUCKET: ${{ github.ref_name == 'main' && vars.PRODUCTION_BUCKET || vars.STAGING_BUCKET }}
+      DISTRIBUTION_ID: ${{ github.ref_name == 'main' && vars.PRODUCTION_DISTRIBUTION_ID || vars.STAGING_DISTRIBUTION_ID }}
+      URL: ${{ github.ref_name == 'main' && vars.PRODUCTION_URL || vars.STAGING_URL }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          aws-region: us-east-1
+      # Hashed assets first, so the new index.html never names a file that is not there yet.
+      # Nothing is deleted: a browser with the old index.html open still asks for its bundle.
+      - name: Upload
+        run: |
+          aws s3 cp dist "s3://$BUCKET" --recursive --exclude index.html --exclude config.json \
+            --cache-control "public, max-age=31536000, immutable" --only-show-errors
+          aws s3 cp dist/index.html "s3://$BUCKET/index.html" --cache-control no-cache --only-show-errors
+          aws s3 cp dist/config.json "s3://$BUCKET/config.json" --cache-control no-cache --only-show-errors
+          aws cloudfront create-invalidation --distribution-id "$DISTRIBUTION_ID" \
+            --paths "/assets/*" "/index.html" "/config.json" --query Invalidation.Id --output text
+      # Reads the names from the page just built, not the page served, which an edge may
+      # still hold in its previous version for a moment.
+      - name: Check every file the page names is served
+        run: |
+          assets=$(grep -oE "/assets/[^\"']+" dist/index.html)
+          for path in $assets /index.html /config.json; do
+            curl -fsS --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null "$URL$path"
+            echo "served: $path"
+          done
+
+  tag:
+    needs: deploy
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Tag the released version
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
+            echo "$tag already exists"
+          else
+            git tag "$tag" && git push origin "$tag"
+          fi

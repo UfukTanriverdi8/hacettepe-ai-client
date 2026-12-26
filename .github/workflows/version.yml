@@ -1,0 +1,19 @@
+name: Version
+
+# Its own workflow, run on pull requests only: a job that another event skips reports success,
+# which would satisfy the required check without checking anything.
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node scripts/release-version.mjs origin/main
