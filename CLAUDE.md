@@ -244,23 +244,15 @@ variant helpers beside components the way upstream does.
 | Vite | Build tool + dev server |
 
 ## Runtime Config (`/config.json`)
-API paths come from `public/config.json` (dev) or a CDK-deployed `config.json` (CloudFront),
-fetched via `src/config.ts`'s `loadConfig()`, **not** Vite env vars (removed; `.env`'s
-`VITE_*` keys are no longer read anywhere).
+API paths come from `public/config.json`, fetched via `src/config.ts`'s `loadConfig()`, **not**
+Vite env vars (removed; `.env`'s `VITE_*` keys are no longer read anywhere).
 ```
 { "chatUrl": "/chat", "feedbackUrl": "/feedback" }
 ```
-Three copies of this file exist, and **one lives in the other repo**:
-
-| File | Repo |
-|---|---|
-| `public/config.json` | client (dev) |
-| `config.example.json` | client (reference) |
-| `infra/frontend/config/config.json` | **backend**, the one deployed users receive |
-
-The backend copy is uploaded by `HacettepeAiFrontendStack` from a directory outside the Vite
-build, so changing it needs a re-upload but no frontend rebuild. Miss it and the deployed SPA
-posts to `undefined`.
+Vite copies it into `dist/`, and the deploy workflow uploads that copy, so it is what both
+staging and production serve. `config.example.json` is a reference copy. Miss a path and the
+deployed SPA posts to `undefined`. The hand-copied builds on `hacettepe.ai` and `huai` need
+full CloudFront URLs in theirs.
 
 No API keys. The endpoints are public, protected by WAF rate limiting and an origin-verify
 header that CloudFront adds.
@@ -333,39 +325,27 @@ which is enough because the pieces worth checking have no DOM in them:
   and a real backend on `:8000` alone.
 
 ## Deploy
-Runs from `../hacettepe-ai-backend/infra`, which reads this repo's `dist/`, so run `npm run build` first.
-```bash
-cd ../hacettepe-ai-backend/infra && set -a && . ../.env && set +a && . .venv/bin/activate
-npx --yes aws-cdk@2.1148.0 deploy HacettepeAiFrontendStack --exclusively
-```
-Both the `.env` source and the venv activation must be in the same shell as `npx`. `cdk.json`
-runs bare `python app.py`, which exists only inside `.venv`; and synth builds *both* stacks,
-so `ORIGIN_VERIFY_SECRET` and `BUDGET_ALERT_EMAIL` are required even for a frontend-only deploy.
-Synth also bundles the backend Lambda in Docker, which needs pypi.org from inside a container.
+`.github/workflows/deploy.yml` does it: a push to `dev` deploys staging
+(`https://dbgfaw6m4zsp7.cloudfront.net`), and a merge into `main` deploys production. Nothing
+is deployed by hand. The workflow uploads `dist/` to the bucket and clears the CloudFront
+cache, using a short-lived AWS login that can do only that. It never deletes files, since a
+browser with the old `index.html` open still asks for its bundle.
 
-`--exclusively` is required. The frontend stack depends on `HacettepeAiBackendStack`, and without
-the flag `cdk deploy` deploys that too ("Including dependency stacks" in the output), shipping
-whatever is in the backend's working tree.
+The bucket, CloudFront and that login come from the backend repo's CDK stacks. Their names are
+repository variables here (`STAGING_*`, `PRODUCTION_*`).
 
-The backend pins the CLI version. Its CLAUDE.md pairs CLI 2.1148.0 with
-`aws-cdk-lib` 2.275.0 (`infra/requirements.txt`) as a verified combination. An older CLI fails
-against that `aws-cdk-lib` with "Cloud assembly schema version mismatch", and a floating
-`aws-cdk@2` runs an untested pair against both stacks. The backend's dependabot bumps the pin,
-so read the version from its CLAUDE.md before deploying, and change it here when it moves.
-
-`cdk deploy` bundles the **working tree** (not a git ref), so what is deployed and what is
-committed can diverge silently.
+`main` requires a pull request with three passing checks: `check`, `deploy` (the staging deploy
+of that commit) and `version` (shipped files changed, so the version must be new).
 
 **Identifying a live build.** `package.json`'s version is substituted into the bundle at build
 time via Vite `define` as `__APP_VERSION__`, and rendered in `InfoModal.tsx`. Bump it *before*
 building, or two different builds report the same version. The hashed asset filename in
 `index.html` is the fallback identifier and is always exact.
 
-**Releases.** Bump the version in its own `chore:` commit on `dev` before opening the PR. Tags
-(`vX.Y.Z`) go on the merge commit GitHub creates on `main`, which `dev` never contains, so
+**Releases.** Bump the version in its own `chore:` commit on `dev`, then open the PR into
+`main`. The workflow tags `vX.Y.Z` on the merge commit, which `dev` never contains, so
 `git describe` on `dev` finds no tag. Read the current version from `package.json` or
-`git tag --sort=-creatordate`. After the merge, merge `main` back into `dev` and push, or the
-next PR is refused as "Head branch is out of date".
+`git tag --sort=-creatordate`.
 GitHub closes an issue only when a closing keyword reaches `main`, so the release PR body lists
 `Closes #N` for each issue fixed on `dev`.
 
