@@ -1,10 +1,10 @@
 name: CI
 
+# Pushes to dev and main run this through deploy.yml, which calls it and uploads what it built.
 on:
-  push:
-    branches: [dev, main]
   pull_request:
     branches: [dev, main]
+  workflow_call:
 
 jobs:
   check:
@@ -29,3 +29,9 @@ jobs:
       - run: npm run check:stream-outcome
       - run: npm run check:feedback-done
       - run: npm run check:limit-notice
+      - run: npm run check:release-version
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error

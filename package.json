@@ -16,7 +16,8 @@
     "check:example-questions": "node scripts/check-example-questions.mjs",
     "check:stream-outcome": "node scripts/check-stream-outcome.mjs",
     "check:feedback-done": "node scripts/check-feedback-done.mjs",
-    "check:limit-notice": "node scripts/check-limit-notice.mjs"
+    "check:limit-notice": "node scripts/check-limit-notice.mjs",
+    "check:release-version": "node scripts/check-release-version.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.3.0",
