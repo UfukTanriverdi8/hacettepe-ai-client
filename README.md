@@ -1,10 +1,8 @@
 # hacettepe ai
 
-hacettepe ai is a dedicated AI assistant for Hacettepe University students.
+hacettepe ai is a dedicated AI assistant for Hacettepe University, serving students, staff and members of the public.
 
-I used [Crawl4AI](https://github.com/unclecode/crawl4ai) to scrape the website of Hacettepe.
-
-Try it [**here**](https://d30bomkn52x3v1.cloudfront.net/).
+Try it [**here**](https://hacettepe.ai/).
 
 ## Contact
 
