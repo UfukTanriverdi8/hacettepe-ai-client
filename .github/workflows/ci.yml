@@ -30,6 +30,11 @@ jobs:
       - run: npm run check:feedback-done
       - run: npm run check:limit-notice
       - run: npm run check:release-version
+      # The one check that opens the built page. Only the headless browser, downloaded on each run:
+      # Playwright advises against caching it. deploy.yml needs this job, so a failure here means
+      # nothing is uploaded.
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run check:browser
       - uses: actions/upload-artifact@v7
         with:
           name: dist
