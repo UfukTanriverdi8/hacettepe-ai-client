@@ -11,7 +11,7 @@ Mock on `:8010`, preview on `:4301` (a second build on `:4302`). Check first wha
 
 ## 2. Build to a scratch directory
 
-`dist/` is what `cdk deploy` uploads, so build elsewhere:
+`check:browser` serves `dist/`, so build elsewhere:
 
 ```bash
 export VERIFY_REPO=$PWD VERIFY_OUT=<scratch>/dist VERIFY_PORT=4301 VERIFY_BACKEND=8010

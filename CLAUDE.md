@@ -12,9 +12,8 @@ Write PR bodies to `.github/PULL_REQUEST_TEMPLATE.md`'s sections.
 
 ## Project Overview
 Single-page React chatbot application for Hacettepe University AI assistant.
-Built with Vite + React 18 + TypeScript (strict) + Tailwind CSS v4 + shadcn/ui (Radix). Deployed to S3 + CloudFront by
-`HacettepeAiFrontendStack` in `../hacettepe-ai-backend`, which uploads this repo's `dist/` and
-fronts the backend Lambda on the same distribution.
+Built with Vite + React 18 + TypeScript (strict) + Tailwind CSS v4 + shadcn/ui (Radix). Served from S3 through the CloudFront
+distribution that also fronts the backend Lambda. This repo's workflow uploads it (see Deploy).
 
 ## Architecture
 
@@ -52,8 +51,8 @@ raw, with the deer. Add new backend statuses here.
 language. `App.tsx` draws 3 per page load, and a chip fills the input through `ChatInput`'s
 `setValueAndFocus` without sending. The chips are `disabled` once there is a chat, since the
 collapsed empty state keeps its buttons in the tab order (`inert` is no option on React 18).
-Send a question to the deployed `/chat` before adding it. How the pools were chosen, how to test a
-question and what to avoid: `docs/example-questions.md`.
+Send a question to the deployed `/chat` before adding it. `docs/example-questions.md` covers how the pools were
+chosen, how to test a question and what to avoid.
 
 ## State Management
 No external state library. All state is prop-drilled from `App.tsx`, with `localStorage` persistence.
@@ -72,7 +71,7 @@ No external state library. All state is prop-drilled from `App.tsx`, with `local
 **Settings storage.** `theme` (`system`/`light`/`dark`) and `ui-language` (`TR`/`EN`) in
 `localStorage`. An inline script in `index.html` reads both before the bundle loads, so a dark
 first paint never flashes white; it mirrors `useSettings.ts`, so change them together.
-`useSettings` also deletes the old `language` key, left by the EN/TR toggle removed in 2.3.0.
+`useSettings` also deletes a legacy `language` key.
 
 **Layout.** The empty chat and the conversation are one tree. Two spacer divs around the
 composer carry the flex growth on an empty chat and hand it to `ChatConversations` once there is
@@ -95,8 +94,8 @@ them.
 ## API Integration (ChatInput.tsx)
 
 One backend: the FastAPI service in `../hacettepe-ai-backend`, fronted by the same CloudFront
-distribution that serves this SPA. `/chat` and `/feedback` are therefore **same-origin paths**,
-not absolute URLs, so there is no CORS preflight anywhere. Paths come from `/config.json` as `chatUrl` and
+distribution that serves this SPA. `/chat` and `/feedback` are therefore same-origin paths,
+so there is no CORS preflight anywhere. Paths come from `/config.json` as `chatUrl` and
 `feedbackUrl`, passed to `ChatInput.tsx` and (via `ChatConversations` → `ChatMessage`) to
 `FeedbackModal.tsx`.
 
@@ -105,14 +104,14 @@ not absolute URLs, so there is no CORS preflight anywhere. Paths come from `/con
 Request: `{ message, session_id? }`. `session_id` is omitted on the first question of a
 conversation; the server mints one and returns it in the stream's first event.
 
-Response: **NDJSON**, one JSON object per line, `Content-Type: application/x-ndjson`. Read with
+Response: NDJSON, one JSON object per line, `Content-Type: application/x-ndjson`. Read with
 `response.body.getReader()`, not `response.json()`.
 
 | `type` | Payload | Client action |
 |---|---|---|
 | `session` | `session_id` | store in state + `localStorage`; sent first, before any model work |
 | `status` | `message` (English) | store raw; `ChatMessage` shows it via `describeStatus` (`src/statusText.ts`): localized text, plus that step's icon in place of the deer |
-| `token` | `text` | **append** to the accumulated answer, clear `isPlaceholder` |
+| `token` | `text` | append to the accumulated answer, clear `isPlaceholder` |
 | `discard` | none | drop every token so far; back to `isPlaceholder` with the last status |
 | `sources` | `sources`, `citations` | store both on the message; bubbles render once the reveal completes. Sent after the last `token`, before `done`; both lists empty when nothing is cited |
 | `done` | `timestamp?` | store as the feedback key; absent when the server's write failed, which sets `unsaved` and its note |
@@ -123,15 +122,15 @@ trailing fragment, because chunk boundaries land wherever TCP puts them rather t
 `decoder.decode(value, { stream: true })` does the same for an incomplete UTF-8 sequence, which
 Turkish text hits routinely.
 
-`token` appends rather than assigns: the backend emits one event per text delta, a few hundred
+The client appends each `token` because the backend emits one event per text delta, a few hundred
 per answer (`app/agent/loop.py`).
 
-When the backend's tool loop runs out of turns it sends one `token`, the English "I don't have
-information on that." (`FALLBACK_MESSAGE`), whatever language was asked, then empty `sources` and
-`done` (backend #45). `ChatInput` swaps that exact string for `NO_INFORMATION_MESSAGE[language]`.
+When the backend's last model turn comes back unusable it sends one `token`, the English "I don't
+have information on that." (`FALLBACK_MESSAGE`), whatever language was asked, then empty `sources`
+and `done`. `ChatInput` swaps that exact string for `NO_INFORMATION_MESSAGE[language]`.
 It follows the UI language, not the question's, so an English UI with a Turkish question still
 shows English. The match is on the backend's exact wording: if the backend rewords it, the swap
-stops working without an error. Remove both once #45 is fixed.
+stops working without an error. Keep both while the backend sends that message.
 
 Those events still do not reach the browser evenly. `useSmoothedText` keeps the text the server
 has sent apart from the text on screen and closes the gap on a 33ms timer (`CATCH_UP_DIVISOR = 10`).
@@ -141,8 +140,8 @@ across seconds. The measurements behind the rate are in `docs/stream-protocol.md
 `discard` exists because the model sometimes narrates before calling a tool, and the client drops
 those words and returns to the status line (`lastStatus` in `sendPrompt`'s closure keeps the bubble
 from falling back to the placeholder meanwhile). Whether preamble should stay visible instead is
-open as #22: change neither side of `discard` without settling that first. Why the words cannot
-be withheld: `docs/stream-protocol.md`.
+open as #22: change neither side of `discard` without settling that first.
+`docs/stream-protocol.md` explains why the words cannot be withheld.
 
 ### Source bubbles
 
@@ -151,7 +150,8 @@ the concatenated token text, in UTF-16 units, and `placeCitations` (`src/citatio
 a block of the answer's Markdown. The plugin is added only once `isTypingComplete`, because the
 offsets index the full answer and a partly revealed prefix would put bubbles on the wrong blocks.
 `.markdown a` is unlayered CSS and would beat the bubbles' utilities, so it excludes `.cite`.
-Placement rules and how a bubble behaves on mouse, keyboard and touch: `docs/stream-protocol.md`.
+`docs/stream-protocol.md` has the placement rules and how a bubble behaves on mouse, keyboard
+and touch.
 
 **Call flow:**
 1. Add the human message to history, with an id (`aiMessageId - 1`) so a 429 can remove it
@@ -169,8 +169,8 @@ Placement rules and how a bubble behaves on mouse, keyboard and touch: `docs/str
    Never leave it cycling
 
 A reload mid-stream leaves `inFlight` set; `App` runs `recoverInterrupted` on the saved history,
-which flags that message as cut off. The endings, the notes and the 3.3.0-history rule:
-`docs/stream-protocol.md`.
+which flags that message as cut off. `docs/stream-protocol.md` covers the
+endings, the notes and the rule for older saved histories.
 
 **Session management:** `session_id` lives in `localStorage` under `session_id`. Cleared by
 "New chat" (header, after `NewChatDialog` confirms). History is replayed server-side from DynamoDB, so the client sends only the new
@@ -186,8 +186,8 @@ optional comment) once the reveal completes, and only when the message has a `ti
 input and an inline error. The endpoint answers **404** when `(session_id, timestamp)` matches no
 stored exchange, which a retry cannot fix. Thanking the user for a rating that went nowhere is the
 failure to avoid. A 200 or 404 records the answer in `localStorage` (`src/feedbackDone.ts`), so its
-button stays hidden after a reload. Request body, rating scale and modal
-details: `docs/components.md`.
+button stays hidden after a reload. `docs/components.md` has the request body, rating
+scale and modal details.
 
 ## Styling
 - Tailwind CSS v4, configured CSS-first: no `tailwind.config.js`; the theme lives in
@@ -224,8 +224,8 @@ shadcn now generates for React 19, where `ref` is an ordinary prop, so on React 
 component drops it. A generated component used as a Radix `asChild` trigger then never passes its
 DOM node up, and the popover or tooltip it opens stays off-screen. Wrap such a component in
 `React.forwardRef`, re-apply that after `shadcn add --overwrite`, and check the dev server's
-console, since production builds are silent about it. Which ones are wrapped, and how the failure
-looks: `docs/components.md`.
+console, since production builds are silent about it. `docs/components.md` lists which ones are wrapped and
+shows how the failure looks.
 
 Radix behavior questions (what opens on focus or touch, what counts as "outside") are answered
 fastest by `node_modules/@radix-ui/react-<name>/dist/index.mjs`.
@@ -244,8 +244,8 @@ variant helpers beside components the way upstream does.
 | Vite | Build tool + dev server |
 
 ## Runtime Config (`/config.json`)
-API paths come from `public/config.json`, fetched via `src/config.ts`'s `loadConfig()`, **not**
-Vite env vars (removed; `.env`'s `VITE_*` keys are no longer read anywhere).
+API paths come from `public/config.json`, fetched via `src/config.ts`'s `loadConfig()`, not
+Vite env vars. Nothing reads `VITE_*`.
 ```
 { "chatUrl": "/chat", "feedbackUrl": "/feedback" }
 ```
@@ -271,6 +271,8 @@ npm run check:citations  # bubble placement (scripts/check-citations.mjs); see T
 npm run check:example-questions  # example question pools and the draw (scripts/check-example-questions.mjs); see Testing
 npm run check:stream-outcome  # how a stream ends and the reload repair (scripts/check-stream-outcome.mjs); see Testing
 npm run check:feedback-done  # the record of rated answers (scripts/check-feedback-done.mjs); see Testing
+npm run check:limit-notice  # the spend-limit toast (scripts/check-limit-notice.mjs); see Testing
+npm run check:release-version  # when a release needs a version bump (scripts/check-release-version.mjs); see Testing
 npm run check:browser  # asks one question in the built page (scripts/check-browser.mjs); build first
 ```
 
@@ -323,8 +325,12 @@ built page:
 - `npm run check:feedback-done` → `scripts/check-feedback-done.mjs`, driving `src/feedbackDone.ts`
   with a Map-backed store: per-session keys, a missing `session_id`, the 300-entry cap, corrupt
   data and storage that throws.
-- The NDJSON stream reader was proven the same way, against 1-byte chunks, which splits every
-  line and every multi-byte UTF-8 character.
+- `npm run check:limit-notice` → `scripts/check-limit-notice.mjs`, covering `parseSpendLimit` and
+  `limitNoticeText` in `src/limitNotice.ts`.
+- `npm run check:release-version` → `scripts/check-release-version.mjs`, covering the rule in
+  `scripts/release-version.mjs` for when a pull request into `main` must bump the version.
+- No script stresses the NDJSON stream reader. After changing it, feed it 1-byte chunks, which
+  split every line and every multi-byte UTF-8 character.
 - Anything that has to be seen in a browser (layout, animation, streaming, touch, a comparison
   with the previous commit) is the `verify-ui-visually` skill, `.claude/skills/verify-ui-visually/`.
   It runs the mock `/chat` and a scratch build on spare ports, so it needs no AWS and leaves `dist/`
@@ -358,7 +364,7 @@ GitHub closes an issue only when a closing keyword reaches `main`, so the releas
 
 ## Claude Code Hooks (`.claude/settings.json`)
 - Any Edit/Write to `.ts`/`.tsx`/`.js`/`.jsx` auto-runs `eslint --fix` and then `prettier --write` afterward, so there is no need to re-lint or reformat a file you just edited.
-- Edits to `.env`/`.env.*` are blocked by a PreToolUse hook, so ask the user to change it. The file is vestigial: nothing in `src/` reads `VITE_*`, and the hook's own message ("holds live backend URLs") is out of date.
+- Edits to `.env`/`.env.*` are blocked by a PreToolUse hook, so ask the user to change it. Nothing in `src/` reads that file, whatever the hook's message says about live URLs.
 
 ## Notable Conventions
 - All components are functional with hooks
@@ -372,25 +378,13 @@ GitHub closes an issue only when a closing keyword reaches `main`, so the releas
   - **History, human turns, error messages**: instant. `useSmoothedText` distinguishes these
     from a streamed answer by whether the text was already there when the component mounted, so
     no flag is threaded through `ChatInput` or persisted to `localStorage` for it.
-  The greeting is not a chat message: it is static text in `App.tsx`'s empty state. (Until 3.0.0
-  it was the first message and had its own 25ms/char typewriter, with a `skipTypewriter` flag
-  on every other message; old `localStorage` histories may still carry that field. It is
-  ignored.)
+  The greeting is static text in `App.tsx`'s empty state and never enters `chatHistory`. Old
+  `localStorage` histories may carry a `skipTypewriter` field, which is ignored.
 - **Placeholder**: `LOADING_MESSAGES` cycled by `src/hooks/useCyclingText.ts` (reusable; also
   used by `LoadingScreen.tsx`) at 45ms/char, 220ms for dots, 700ms between messages. One array
   per language, at module level: the hook restarts whenever the array's identity changes. It
-  holds only `'Düşünüyor...'`, because it runs on a timer with no connection to the backend and can
-  only honestly claim the question was sent. It previously also cycled
-  `'🦌 Hacettepe kaynakları taranıyor...'` and `'🧑‍🍳 Cevap üretiliyor...'`, which named states the
-  server reports for real, so it regularly announced "generating the answer" while the model
-  was still searching. Covers roughly the first 5s, until the first `status` event takes over.
+  holds one message per language (`'Düşünüyor...'`, `'Thinking...'`), because it runs on a timer
+  with no connection to the backend and can only claim that the question was sent. Never add a
+  state such as searching to it; those come from the server's `status` events.
 - No `dangerouslySetInnerHTML` anywhere; `InfoModal.tsx` keeps its text as paragraph arrays
 - No routing: single view SPA
-- The shell is zsh: an unquoted `$files` is one argument, not a list, and `$PIPESTATUS` does not
-  exist. Loop explicitly or pass paths to `git restore --source=HEAD -- <paths>`; never pair
-  a deleting step with a restoring step that relies on word-splitting.
-- Stop background servers by PID (`pgrep -af <pattern>`, then `kill <pid>`), never
-  `pkill -f <pattern>`: the pattern also matches the tool's own shell and kills the command.
-  `pgrep -f` inside `kill $(...)` has the same flaw. Find the PID by port instead:
-  `ss -ltnp | grep ":<port> "`.
-- zsh errors on an unmatched glob, so quote them: `grep --include='*.py'`.

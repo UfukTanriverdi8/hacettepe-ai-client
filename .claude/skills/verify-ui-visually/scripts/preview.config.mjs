@@ -1,5 +1,5 @@
 // A scratch Vite config for building and previewing this app against the mock backend, so that
-// `dist/` (which `cdk deploy` uploads) and the real backend's port are both left alone.
+// `dist/` (which `check:browser` serves) and the real backend's port are both left alone.
 //
 //     VERIFY_REPO=<checkout> VERIFY_OUT=<dir> VERIFY_PORT=4301 VERIFY_BACKEND=8010 \
 //       npx vite build --config preview.config.mjs
