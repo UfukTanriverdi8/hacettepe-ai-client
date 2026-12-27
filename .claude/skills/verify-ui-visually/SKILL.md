@@ -3,7 +3,7 @@ name: verify-ui-visually
 description: See a UI change working in a real browser. Builds the app to a scratch directory, serves it against a mock NDJSON /chat on a free port, and drives it with Playwright (clicks, touch, screenshots, comparison with the previous commit). Use for layout, animation, streaming, touch or any "does it work in the browser" claim, before saying a UI change works. Needs no AWS and no real backend.
 ---
 
-Everything below lives in `.claude/skills/verify-ui-visually/scripts/`. Set `K` to that path. The lint, typecheck and `check:*` scripts say nothing about what renders, so run those separately.
+The mock backend is `scripts/mock-chat.mjs`, shared with `npm run check:browser`. Everything else below lives in `.claude/skills/verify-ui-visually/scripts/`. Set `K` to that path. The lint, typecheck and `check:*` scripts say nothing about what renders, so run those separately.
 
 ## 1. Pick ports, leave the real backend alone
 
@@ -23,7 +23,7 @@ This skips `tsc`, so run `npm run typecheck` as well.
 ## 3. Start the mock and the preview
 
 ```bash
-node $K/mock-chat.mjs --port 8010 --mode answer &    # modes listed in the script's header
+node scripts/mock-chat.mjs --port 8010 --mode answer &    # modes listed in the script's header
 npx vite preview --config $K/preview.config.mjs &    # same VERIFY_* variables
 ```
 
@@ -51,7 +51,7 @@ import { launch } from '<repo>/.claude/skills/verify-ui-visually/scripts/browser
 const browser = await launch()
 ```
 
-`launch()` finds Playwright (npx cache) and the newest cached Chromium, so no paths are hard-coded. Notes from past runs:
+`launch()` uses the repo's Playwright and its headless Chromium (`npx playwright install --only-shell chromium` once). Notes from past runs:
 - Wait about 600ms after focusing a button before a screenshot. `transition-all` fades the focus ring in.
 - Touch: `browser.newContext({ hasTouch: true, isMobile: true })` and `locator.tap()`. A link opened from the sandbox ends on `chrome-error://`: the tab opened, the external host is unreachable.
 - Animations: sample computed `opacity` and `transform` per frame from `requestAnimationFrame` in an `addInitScript`, and emulate `reducedMotion: 'reduce'` as well.

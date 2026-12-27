@@ -5,7 +5,7 @@ Never add a "Co-Authored-By: Claude..." line or any other self-attribution to co
 
 Work lands on `dev`, then a PR to `main` (the default branch). Never commit to `main` directly.
 CI (`.github/workflows/ci.yml`) runs on pushes and PRs to `dev` and `main`: `npm ci`, lint, `format:check`, typecheck,
-build, `check:smoothing`, `check:citations`, `check:example-questions`, `check:stream-outcome` and `check:feedback-done`, on Node 24. It has no secrets and reads nothing from AWS.
+build, `check:smoothing`, `check:citations`, `check:example-questions`, `check:stream-outcome`, `check:feedback-done`, `check:limit-notice`, `check:release-version` and `check:browser`, on Node 24. It has no secrets and reads nothing from AWS.
 It runs the same commands as Dev Commands below, so a green local run predicts a green PR.
 Run `npm run format` before committing: CI fails a file Prettier would change.
 Write PR bodies to `.github/PULL_REQUEST_TEMPLATE.md`'s sections.
@@ -271,6 +271,7 @@ npm run check:citations  # bubble placement (scripts/check-citations.mjs); see T
 npm run check:example-questions  # example question pools and the draw (scripts/check-example-questions.mjs); see Testing
 npm run check:stream-outcome  # how a stream ends and the reload repair (scripts/check-stream-outcome.mjs); see Testing
 npm run check:feedback-done  # the record of rated answers (scripts/check-feedback-done.mjs); see Testing
+npm run check:browser  # asks one question in the built page (scripts/check-browser.mjs); build first
 ```
 
 `npm run lint` passes with zero problems; treat any new one as a regression. `react/prop-types`
@@ -295,8 +296,13 @@ the environment, and the check treats an empty secret as unset.
 Vite's proxy does not buffer, so streaming is visible in dev.
 
 ## Testing
-No test runner (no vitest/jest). Pure logic is checked by standalone Node scripts instead,
-which is enough because the pieces worth checking have no DOM in them:
+No test runner (no vitest/jest). Standalone Node scripts check the pure logic, and one opens the
+built page:
+- `npm run check:browser` → `scripts/check-browser.mjs`, which serves `dist/` with
+  `scripts/mock-chat.mjs` as the backend, asks one question in headless Chromium, and fails on a
+  page error or if the answer, its source or the feedback button never shows. Build first, and get
+  the browser once with `npx playwright install --only-shell chromium`. The reply is scripted, so
+  it cannot notice the real backend changing its events: change the mock with `src/types.ts`.
 - `npm run check:smoothing` → `scripts/check-smoothing.mjs`, driving `useSmoothedText`'s
   `advance()` over simulated chunky arrivals. It imports `useSmoothedText.ts` directly, relying
   on Node's built-in type stripping (Node 22.18+), which is why `tsconfig.json` sets
@@ -321,7 +327,7 @@ which is enough because the pieces worth checking have no DOM in them:
   line and every multi-byte UTF-8 character.
 - Anything that has to be seen in a browser (layout, animation, streaming, touch, a comparison
   with the previous commit) is the `verify-ui-visually` skill, `.claude/skills/verify-ui-visually/`.
-  It runs a mock `/chat` and a scratch build on spare ports, so it needs no AWS and leaves `dist/`
+  It runs the mock `/chat` and a scratch build on spare ports, so it needs no AWS and leaves `dist/`
   and a real backend on `:8000` alone.
 
 ## Deploy

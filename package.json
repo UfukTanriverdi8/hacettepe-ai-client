@@ -17,7 +17,8 @@
     "check:stream-outcome": "node scripts/check-stream-outcome.mjs",
     "check:feedback-done": "node scripts/check-feedback-done.mjs",
     "check:limit-notice": "node scripts/check-limit-notice.mjs",
-    "check:release-version": "node scripts/check-release-version.mjs"
+    "check:release-version": "node scripts/check-release-version.mjs",
+    "check:browser": "node scripts/check-browser.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.3.0",
@@ -49,6 +50,7 @@
     "mdast-util-gfm": "^3.1.0",
     "mdast-util-to-string": "^4.0.0",
     "micromark-extension-gfm": "^3.0.0",
+    "playwright": "^1.66.1",
     "postcss": "^8.4.41",
     "prettier": "3.9.9",
     "shadcn": "^4.21.0",
