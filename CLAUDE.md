@@ -32,7 +32,8 @@ App.tsx                         # Root: global state, layout, the empty-chat gre
 ├── InfoModal.tsx               # About dialog: project text, GitHub link, version
 └── NewChatDialog.tsx           # Confirms clearing the chat and the session
 ```
-`DeerMark.tsx` is the stroke-drawn deer used as avatar and logo. `src/components/ui/` holds
+`DeerMark.tsx` is the logo, an "h" drawn as a deer in a bubble, used in the header and as the avatar.
+`public/favicon.svg` repeats its paths, and `favicon.ico` is rendered from that SVG. `src/components/ui/` holds
 generated shadcn components; see the shadcn section below.
 
 Hooks in `src/hooks/`:

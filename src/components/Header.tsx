@@ -2,6 +2,7 @@ import { Info, Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import DeerMark from './DeerMark'
 import SettingsMenu from './SettingsMenu'
 import type { Language, ThemePreference } from '../types'
 
@@ -45,9 +46,12 @@ const Header = ({ language, setLanguage, theme, setTheme, hasChat, onNewChat, on
 
     return (
         <header className="flex shrink-0 items-center justify-between py-2 pr-2.5 pl-4 sm:pr-3.5 sm:pl-5">
-            <h1 className="text-xl font-semibold tracking-tight">
-                hacettepe <span className="text-primary">ai</span>
-            </h1>
+            <div className="flex items-center gap-2">
+                <DeerMark className="size-7 text-primary" />
+                <h1 className="text-xl font-semibold tracking-tight">
+                    hacettepe <span className="text-primary">ai</span>
+                </h1>
+            </div>
             <div className="flex items-center gap-0.5">
                 {/* Nothing to clear on an empty chat, so the button only appears once there is. */}
                 {hasChat && (
