@@ -5,7 +5,7 @@ Never add a "Co-Authored-By: Claude..." line or any other self-attribution to co
 
 Work lands on `dev`, then a PR to `main` (the default branch). Never commit to `main` directly.
 CI (`.github/workflows/ci.yml`) runs on pushes and PRs to `dev` and `main`: `npm ci`, lint, `format:check`, typecheck,
-build, `check:smoothing`, `check:citations`, `check:example-questions`, `check:stream-outcome`, `check:feedback-done`, `check:limit-notice`, `check:release-version` and `check:browser`, on Node 24. It has no secrets and reads nothing from AWS.
+build, `check:smoothing`, `check:citations`, `check:example-questions`, `check:stream-outcome`, `check:feedback-done`, `check:limit-notice`, `check:release-version` and `check:browser`, on Node 26 (also in `.nvmrc`). It has no secrets and reads nothing from AWS.
 It runs the same commands as Dev Commands below, so a green local run predicts a green PR.
 Run `npm run format` before committing: CI fails a file Prettier would change.
 Write PR bodies to `.github/PULL_REQUEST_TEMPLATE.md`'s sections.
