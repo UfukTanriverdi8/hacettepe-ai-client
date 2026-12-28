@@ -210,7 +210,7 @@ backend is `scripts/mock-chat.mjs`, so change the mock with `src/types.ts`. A ne
 `ci.yml` and `CONTRIBUTING.md`.
 
 Anything that has to be seen (layout, animation, streaming, touch) is the `verify-ui-visually` skill. Its
-`drive.mjs` screenshots the main screens at four sizes in both languages and themes. It leaves `dist/` and a
+`drive.mjs` screenshots the main screens at five sizes in both languages and themes. It leaves `dist/` and a
 backend on `:8000` alone.
 
 ## Deploy

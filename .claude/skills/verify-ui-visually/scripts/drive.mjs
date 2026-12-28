@@ -9,7 +9,7 @@
 //     await page.screenshot({ path: '<scratch>/answer.png' })
 //     console.log(errors)
 //
-// Run on its own, it screenshots the empty screen and an answer at every size, in both languages and
+// Run on its own, it screenshots the empty screen, the About dialog and an answer at every size, in both languages and
 // themes, and reports page errors and anything wider or taller than the window:
 //
 //     node drive.mjs <output folder> [url]
@@ -21,6 +21,8 @@ import { launch } from './browser.mjs'
 export const SIZES = {
     desktop: { width: 1120, height: 720 },
     phone: { width: 390, height: 844, touch: true },
+    // A common Android width, and less with the display size turned up.
+    narrow: { width: 350, height: 760, touch: true },
     small: { width: 320, height: 568, touch: true },
     sideways: { width: 667, height: 375, touch: true },
 }
@@ -88,8 +90,14 @@ async function tour(out, url) {
         const name = `${size}-${lang.toLowerCase()}-${theme}`
         const { page, errors } = await openApp(browser, { url, size, lang, theme })
         const past = []
-        for (const step of ['empty', 'answer']) {
+        for (const step of ['empty', 'about', 'answer']) {
+            if (step === 'about') {
+                await page.getByRole('button', { name: /^(Your data|Verileriniz)$/ }).click()
+                await page.waitForTimeout(400)
+            }
             if (step === 'answer') {
+                await page.keyboard.press('Escape')
+                await page.getByRole('dialog').waitFor({ state: 'hidden' })
                 await ask(page, 'deneme')
                 await page.waitForTimeout(600)
             }

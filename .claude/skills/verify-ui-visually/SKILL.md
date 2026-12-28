@@ -50,7 +50,7 @@ curl -sN -XPOST localhost:8010/chat -d '{"message":"x"}' | while read -r l; do
 
 ## 4. Drive it
 
-Start with the tour. It screenshots the empty screen and an answer at four sizes, in both languages and themes, and reports page errors and anything that runs past the window:
+Start with the tour. It screenshots the empty screen, the About dialog and an answer at five sizes, in both languages and themes, and reports page errors and anything that runs past the window:
 
 ```bash
 node $K/drive.mjs <scratch>/tour      # add a URL for another port
