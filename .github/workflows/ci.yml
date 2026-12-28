@@ -29,6 +29,7 @@ jobs:
       - run: npm run check:stream-outcome
       - run: npm run check:feedback-done
       - run: npm run check:limit-notice
+      - run: npm run check:copy-text
       - run: npm run check:release-version
       # The one check that opens the built page. Only the headless browser, downloaded on each run:
       # Playwright advises against caching it. deploy.yml needs this job, so a failure here means

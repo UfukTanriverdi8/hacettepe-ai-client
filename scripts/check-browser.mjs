@@ -1,5 +1,5 @@
-// Opens the built site in headless Chromium, asks one question, and checks that the answer, its
-// source and the feedback button show up without page errors.
+// Opens the built site in headless Chromium, opens the data notice, asks one question, and checks
+// that the answer, its source, the feedback button and the copy button work without page errors.
 //
 //     npm run build && npm run check:browser
 //
@@ -35,18 +35,30 @@ try {
         preview: { port: SITE_PORT, strictPort: true, proxy: { '/chat': mockUrl, '/feedback': mockUrl } },
     })
     browser = await chromium.launch()
-    const page = await browser.newPage()
+    const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] })
+    const page = await context.newPage()
     page.on('pageerror', (error) => errors.push(error.message))
     page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
     await page.addInitScript(() => localStorage.setItem('ui-language', 'EN'))
 
     await page.goto(`http://localhost:${SITE_PORT}`)
+    await page.getByRole('button', { name: 'Your data' }).click()
+    await page.getByRole('dialog').getByText('stored temporarily').waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+
     await page.locator('#chat-input').fill('deneme')
     await page.getByRole('button', { name: 'Send' }).click()
     // The mock's last paragraph, then the two things only a finished answer shows.
     await page.getByText('İkinci paragraf, bir kaynağa dayanıyor.').waitFor()
     await page.locator('a.cite').waitFor()
     await page.getByRole('button', { name: 'Give feedback' }).waitFor()
+    await page.getByRole('button', { name: 'Copy', exact: true }).click()
+    await page.getByRole('button', { name: 'Copied' }).waitFor()
+    assert.equal(
+        await page.evaluate(() => navigator.clipboard.readText()),
+        'Tamam, bu bir deneme yanıtıdır.\n\nİkinci paragraf, bir kaynağa dayanıyor.',
+    )
 
     assert.deepEqual(errors, [], 'the page logged errors')
     console.log('browser: ok')

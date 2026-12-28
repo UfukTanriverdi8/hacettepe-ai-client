@@ -11,7 +11,10 @@ Türkçe veya İngilizce sorun, yanıtı kaynaklarıyla birlikte alın.
 
 </div>
 
-<!-- EKRAN GÖRÜNTÜSÜ: kaynak numaralı gerçek bir yanıt, masaüstü. <picture> etiketiyle açık ve koyu tema. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/answer-tr-dark.png">
+  <img src="docs/images/answer-tr-light.png" alt="hacettepe ai’de numaralı kaynakları olan bir yanıt">
+</picture>
 
 Ders kuralları, başvuru adımları, staj süreçleri ve öğrenci hizmetleri, Hacettepe'nin farklı sitelerine ve PDF'lerine dağılmış durumda. hacettepe ai bu kaynaklarda sizin yerinize arama yapar, sorunuzu sade bir dille yanıtlar ve bilgiyi hangi sayfalardan aldığını gösterir. Öğrenciler, personel ve üniversiteyi merak eden herkes kullanabilir.
 

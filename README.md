@@ -11,7 +11,10 @@ Ask in Turkish or English and get an answer with its sources.
 
 </div>
 
-<!-- SCREENSHOT: a real answer with source bubbles, desktop. Light and dark versions in a <picture> tag. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/answer-en-dark.png">
+  <img src="docs/images/answer-en-light.png" alt="An answer in hacettepe ai with numbered sources">
+</picture>
 
 Course rules, application steps, internship procedures and student services are spread across many Hacettepe websites and PDFs. hacettepe ai searches them for you, answers in plain language and shows which pages the answer came from. Students, staff and anyone curious about the university can use it.
 

@@ -1,391 +1,247 @@
 # hacettepe-ai-client - Project Context
 
-## Git Commits
+Single-page React chatbot for the Hacettepe University AI assistant: Vite, React 18, TypeScript (strict),
+Tailwind CSS v4, shadcn/ui (Radix).
+
+Longer notes, to read before changing their subject:
+- `docs/stream-protocol.md`: the `/chat` stream, how an answer can end, smoothing, source bubbles
+- `docs/components.md`: feedback modal, copy button, shadcn on React 18
+- `docs/example-questions.md`: choosing and testing the example questions
+
+## Git
 Never add a "Co-Authored-By: Claude..." line or any other self-attribution to commit messages.
 
 Work lands on `dev`, then a PR to `main` (the default branch). Never commit to `main` directly.
-CI (`.github/workflows/ci.yml`) runs on pushes and PRs to `dev` and `main`: `npm ci`, lint, `format:check`, typecheck,
-build, `check:smoothing`, `check:citations`, `check:example-questions`, `check:stream-outcome`, `check:feedback-done`, `check:limit-notice`, `check:release-version` and `check:browser`, on Node 26 (also in `.nvmrc`). It has no secrets and reads nothing from AWS.
-It runs the same commands as Dev Commands below, so a green local run predicts a green PR.
-Run `npm run format` before committing: CI fails a file Prettier would change.
 Write PR bodies to `.github/PULL_REQUEST_TEMPLATE.md`'s sections.
 
-## Project Overview
-Single-page React chatbot application for Hacettepe University AI assistant.
-Built with Vite + React 18 + TypeScript (strict) + Tailwind CSS v4 + shadcn/ui (Radix). Served from S3 through the CloudFront
-distribution that also fronts the backend Lambda. This repo's workflow uploads it (see Deploy).
+CI (`.github/workflows/ci.yml`) runs lint, `format:check`, typecheck, build and every `check:*` script on
+Node 26 (also in `.nvmrc`). It has no secrets and reads nothing from AWS, so a green local run of the same
+commands predicts a green PR. Run `npm run format` before committing.
 
 ## Architecture
-
-### Component Tree
 ```
-App.tsx                         # Root: global state, layout, the empty-chat greeting and example chips
+App.tsx                         # Root: global state, layout, the empty chat (greeting, example chips, credit)
 ├── LoadingScreen.tsx            # Shown while /config.json is loading
 ├── ConfigErrorScreen.tsx        # Shown if /config.json fails to load (manual retry)
-├── Header.tsx                  # Wordmark; new chat, settings and info buttons
+├── Header.tsx                  # Logo (during a chat) and name; new chat, settings and info buttons
 │   └── SettingsMenu.tsx        # Popover: theme (system/light/dark) and UI language
-├── ChatConversations.tsx       # Scrollable message list container
-│   └── ChatMessage.tsx         # Question pill or answer; streamed answers go through useSmoothedText
+├── ChatConversations.tsx       # Scrollable message list
+│   └── ChatMessage.tsx         # Question pill or answer
 │       ├── CitationBubbles.tsx # Numbered source bubbles, each with a HoverCard preview
-│       └── FeedbackModal.tsx   # 5-star feedback dialog (shown per AI message)
-├── ChatInput.tsx               # The composer: input, send, API calls. A forwardRef handle, setValueAndFocus, lets App fill it
-├── InfoModal.tsx               # About dialog: project text, GitHub link, version
+│       ├── CopyButton.tsx      # Copies the answer as plain text (src/copyText.ts)
+│       └── FeedbackModal.tsx   # 5-star rating and comment
+├── ChatInput.tsx               # The composer: growing input, send, the /chat request and its stream
+├── InfoModal.tsx               # About dialog: description, data notice, credit, source link, version
 └── NewChatDialog.tsx           # Confirms clearing the chat and the session
 ```
-`DeerMark.tsx` is the logo, an "h" drawn as a deer in a bubble, used in the header and as the avatar.
-`public/favicon.svg` repeats its paths, and `favicon.ico` is rendered from that SVG. `src/components/ui/` holds
-generated shadcn components; see the shadcn section below.
+`DeerMark.tsx` is the logo, an "h" drawn as a deer in a bubble. `public/favicon.svg` repeats its paths,
+`favicon.ico` is rendered from that SVG, and `public/link-preview.png` (the card for shared links) shows it
+in white on red: change them together.
 
-Hooks in `src/hooks/`:
-- `useSmoothedText.ts`: reveals a streamed answer at a steady rate regardless of how unevenly
-  the network delivers it. See the API Integration section.
-- `useCyclingText.ts`: the typewriter loop behind the placeholder and `LoadingScreen.tsx`.
-- `useSettings.ts`: theme and UI language, covering state, `localStorage`, the `.dark` class and
-  `<html lang>`.
+`src/types.ts` is the source of truth for `Message`, `StreamEvent`, `AppConfig` and `Language`.
 
-`src/statusText.ts` maps each backend status string (`app/agent/tool_specs.py`) to TR/EN text
-and a lucide icon (`Search`, `Globe`, `BookOpen`). Messages store the raw string and are worded
-at render time, so a language switch mid-answer re-words the line. An unmapped status shows
-raw, with the deer. Add new backend statuses here.
+`src/statusText.ts` maps each backend status string (`app/agent/tool_specs.py`) to TR/EN text and an icon.
+Messages store the raw string and are worded at render time, so a language switch re-words them. An
+unmapped status shows raw. Add new backend statuses here.
 
-`src/exampleQuestions.ts` holds the example questions on the empty screen, one pool of 10 per
-language. `App.tsx` draws 3 per page load, and a chip fills the input through `ChatInput`'s
-`setValueAndFocus` without sending. The chips are `disabled` once there is a chat, since the
-collapsed empty state keeps its buttons in the tab order (`inert` is no option on React 18).
-Send a question to the deployed `/chat` before adding it. `docs/example-questions.md` covers how the pools were
-chosen, how to test a question and what to avoid.
+`src/exampleQuestions.ts` holds the example questions. A chip fills the input without sending. Send a new
+question to the deployed `/chat` before adding it.
 
-## State Management
-No external state library. All state is prop-drilled from `App.tsx`, with `localStorage` persistence.
+## State
+All state is prop-drilled from `App.tsx`, with `localStorage` persistence. `App` returns early for
+`configError` and `!config`, so every new hook goes above those `return`s.
 
-**App.tsx global state:**
-- `chatHistory`: array of message objects (persisted to localStorage). Empty means the empty
-  chat: greeting and composer centered. See Layout below.
-- `sessionId`: lives here, not in `ChatInput`, because the header's new-chat button clears it
-- `theme`, `language`: from `useSettings()`. `language` changes interface text only, never how
-  the model answers (it answers in the language of the question).
-- `config`: fetched once from `/config.json` via `loadConfig()` (`src/config.ts`); gates rendering behind `LoadingScreen`/`ConfigErrorScreen` until resolved
-- `infoOpen`, `newChatOpen`: dialog state
+- `chatHistory`: the messages. Empty means the empty chat.
+- `sessionId`: in `App`, not `ChatInput`, because the header's new-chat button clears it.
+- `language` changes interface text only. The model answers in the language of the question.
 
-`App` returns early for `configError` and `!config`, so every new hook goes above those `return`s.
+**Settings.** `theme` and `ui-language` in `localStorage`. An inline script in `index.html` reads both
+before the bundle loads, so a dark first paint never flashes white. It mirrors `useSettings.ts`: change them
+together.
 
-**Settings storage.** `theme` (`system`/`light`/`dark`) and `ui-language` (`TR`/`EN`) in
-`localStorage`. An inline script in `index.html` reads both before the bundle loads, so a dark
-first paint never flashes white; it mirrors `useSettings.ts`, so change them together.
-`useSettings` also deletes a legacy `language` key.
+**Layout.** The empty chat and the conversation are one tree. Spacers around the composer carry the flex
+growth and hand it to `ChatConversations` once there is a message, which slides the composer down.
+`ChatInput` must never remount: it holds the in-flight stream and the loading flag.
 
-**Layout.** The empty chat and the conversation are one tree. Two spacer divs around the
-composer carry the flex growth on an empty chat and hand it to `ChatConversations` once there is
-a message, which slides the composer from the middle to the bottom. `ChatInput` must never
-remount: it holds the in-flight stream and the loading flag, and swapping between two layouts
-on the first question would drop both.
+The logo shows once: above the greeting on an empty chat, in the header during one. `useLogoFlight` moves the
+header's logo between the two, measuring both on every frame because the greeting shifts during the
+transition. Its `FLIGHT_MS` matches the layout transitions.
 
-**Scrolling.** `ChatConversations` follows a growing answer with a `ResizeObserver` on the
-message column, not an effect on `chatHistory`. History changes on every stream event, so
-scrolling from there jerks the reader down on each status and still stops early, since
-`useSmoothedText` keeps revealing on its own timer after the last event, which left the end of
-every answer and its feedback button below the fold. A ref holds whether the reader is within
-80px of the bottom, and only then does growth scroll; sending a question sets it back to true.
+A phone held sideways has almost no spare height, and the example questions' lengths change it.
+`[@media(max-height:26rem)]` tightens the empty chat there and hides the credit line. `<main>` scrolls when
+an empty chat still does not fit.
 
-**Shared types live in `src/types.ts`**: `Message` (one chat-history entry, with each optional
-field's meaning commented), `StreamEvent` (the NDJSON event union below), `AppConfig` and
-`Language`. That file is the source of truth for these shapes; this document does not repeat
-them.
+**Scrolling.** `ChatConversations` follows a growing answer with a `ResizeObserver` on the message column,
+not an effect on `chatHistory`: history changes without the height changing, and the reveal goes on after
+the last event. It only follows while the reader is within 80px of the bottom.
 
-## API Integration (ChatInput.tsx)
+**Composer.** Enter sends and Shift+Enter breaks the line. On touch screens Enter breaks the line and the
+button sends. `MAX_QUESTION_LENGTH` matches the backend's limit (`ChatRequest` in its `app/models.py`), past
+which it answers 422.
 
-One backend: the FastAPI service in `../hacettepe-ai-backend`, fronted by the same CloudFront
-distribution that serves this SPA. `/chat` and `/feedback` are therefore same-origin paths,
-so there is no CORS preflight anywhere. Paths come from `/config.json` as `chatUrl` and
-`feedbackUrl`, passed to `ChatInput.tsx` and (via `ChatConversations` → `ChatMessage`) to
-`FeedbackModal.tsx`.
+## API (`ChatInput.tsx`)
+One backend, the FastAPI service in `../hacettepe-ai-backend`. On CloudFront it shares the SPA's origin, so
+there is no CORS preflight there. The builds on `hacettepe.ai` and `huai.hacettepe.edu.tr` call CloudFront
+from another origin: the backend must allow each one, and staging cannot show a CORS mistake.
 
-### Chat: `POST {chatUrl}`
+### `POST {chatUrl}`
+Request: `{ message, session_id? }`. The server mints `session_id` on the first question and replays the
+history itself, so only the new question is sent. The client stops at 30 messages, below the server's
+25-exchange replay window.
 
-Request: `{ message, session_id? }`. `session_id` is omitted on the first question of a
-conversation; the server mints one and returns it in the stream's first event.
-
-Response: NDJSON, one JSON object per line, `Content-Type: application/x-ndjson`. Read with
-`response.body.getReader()`, not `response.json()`.
+Response: NDJSON, one JSON object per line, read with `response.body.getReader()`.
 
 | `type` | Payload | Client action |
 |---|---|---|
-| `session` | `session_id` | store in state + `localStorage`; sent first, before any model work |
-| `status` | `message` (English) | store raw; `ChatMessage` shows it via `describeStatus` (`src/statusText.ts`): localized text, plus that step's icon in place of the deer |
-| `token` | `text` | append to the accumulated answer, clear `isPlaceholder` |
-| `discard` | none | drop every token so far; back to `isPlaceholder` with the last status |
-| `sources` | `sources`, `citations` | store both on the message; bubbles render once the reveal completes. Sent after the last `token`, before `done`; both lists empty when nothing is cited |
-| `done` | `timestamp?` | store as the feedback key; absent when the server's write failed, which sets `unsaved` and its note |
-| `error` | `message` | show a localized error based on the current language; log the original server error with `console.error`; do not throw |
+| `session` | `session_id` | store in state and `localStorage`; sent before any model work |
+| `status` | `message` (English) | store raw, shown through `describeStatus` |
+| `token` | `text` | append to the answer, clear `isPlaceholder` |
+| `discard` | none | drop every token so far, back to the last status |
+| `sources` | `sources`, `citations` | store both; sent after the last `token`, both empty when nothing is cited |
+| `done` | `timestamp?` | store as the feedback key; absent when the server's write failed, which sets `unsaved` |
+| `error` | `message` | show a localized error, `console.error` the original, do not throw |
 
-Two framing details in the reader must stay. `buffer = lines.pop()` holds back the
-trailing fragment, because chunk boundaries land wherever TCP puts them rather than on newlines.
-`decoder.decode(value, { stream: true })` does the same for an incomplete UTF-8 sequence, which
-Turkish text hits routinely.
+What must stay:
+- `buffer = lines.pop()` holds back a partial line and `decode(value, { stream: true })` a partial UTF-8
+  sequence. Chunks split both. No script covers this, so after changing the reader feed it 1-byte chunks.
+- `settle()` runs once when the stream ends, cleanly or by throwing, so a message never stays on
+  "Thinking...". `recoverInterrupted` does the same for a chat reloaded mid-stream.
+- `discard` exists because the model sometimes narrates before a tool call. Whether to show that is open as
+  #22: change neither side without settling it.
+- `BACKEND_FALLBACK` matches the backend's English "I don't have information on that." word for word and
+  swaps in the UI language's text. If the backend rewords it, the swap stops without an error.
+- A 429 takes the question back out of the chat and returns it to the input. The backend's spend limit is a
+  429 with a JSON body (`spend_cap_response` in its `app/main.py`) that `src/limitNotice.ts` reads: change
+  the field names in both. A 429 without that body comes from WAF or Lambda.
 
-The client appends each `token` because the backend emits one event per text delta, a few hundred
-per answer (`app/agent/loop.py`).
+`useSmoothedText` reveals streamed text at a steady rate. It tells a streamed answer from history by whether
+the text was there on mount, so no flag is needed. Bubbles, feedback and copy wait for the reveal to finish,
+since citation offsets index the full answer.
 
-When the backend's last model turn comes back unusable it sends one `token`, the English "I don't
-have information on that." (`FALLBACK_MESSAGE`), whatever language was asked, then empty `sources`
-and `done`. `ChatInput` swaps that exact string for `NO_INFORMATION_MESSAGE[language]`.
-It follows the UI language, not the question's, so an English UI with a Turkish question still
-shows English. The match is on the backend's exact wording: if the backend rewords it, the swap
-stops working without an error. Keep both while the backend sends that message.
+### `POST {feedbackUrl}`
+Offered only when the message has a `timestamp`. A **404** means the answer is no longer stored, which a
+retry cannot fix. Thanking the user for a rating that went nowhere is the failure to avoid.
 
-Those events still do not reach the browser evenly. `useSmoothedText` keeps the text the server
-has sent apart from the text on screen and closes the gap on a 33ms timer (`CATCH_UP_DIVISOR = 10`).
-It fixes jitter and cannot fill a long silence, because no reveal rate can spread a few characters
-across seconds. The measurements behind the rate are in `docs/stream-protocol.md`.
+## Credit and data notice
+`src/credit.ts` holds the author's name and links and the contact address. The data notice is in
+`InfoModal.tsx`, and both READMEs repeat it: change all three together. It describes what the backend stores
+(`app/sessions.py`). Do not call the data anonymous, because the server logs hold IP addresses.
 
-`discard` exists because the model sometimes narrates before calling a tool, and the client drops
-those words and returns to the status line (`lastStatus` in `sendPrompt`'s closure keeps the bubble
-from falling back to the placeholder meanwhile). Whether preamble should stay visible instead is
-open as #22: change neither side of `discard` without settling that first.
-`docs/stream-protocol.md` explains why the words cannot be withheld.
-
-### Source bubbles
-
-`sources[].n` is the number on a bubble. `citations[].offset` is where a cited passage ends in
-the concatenated token text, in UTF-16 units, and `placeCitations` (`src/citations.ts`) maps it onto
-a block of the answer's Markdown. The plugin is added only once `isTypingComplete`, because the
-offsets index the full answer and a partly revealed prefix would put bubbles on the wrong blocks.
-`.markdown a` is unlayered CSS and would beat the bubbles' utilities, so it excludes `.cite`.
-`docs/stream-protocol.md` has the placement rules and how a bubble behaves on mouse, keyboard
-and touch.
-
-**Call flow:**
-1. Add the human message to history, with an id (`aiMessageId - 1`) so a 429 can remove it
-2. Add placeholder message with a unique ID and `inFlight: true` (cycling animated loading messages)
-3. `fetch` the stream, then patch that one placeholder repeatedly as events arrive. A 429 instead
-   removes both messages, shows a rate-limit toast and puts the question back in the input. The
-   backend's own spend limit is a 429 too, with a JSON body `{"error": "spend_limit", "scope":
-   "hour" | "day", "retry_after": <seconds>}`; `src/limitNotice.ts` turns it into a toast that
-   names the limit and the wait, and a 429 with no such body (WAF's, Lambda's) keeps the generic
-   text. The body's field names are the backend's contract (its `app/main.py`
-   `spend_cap_response`), so change them there and here together
-4. When the stream ends, cleanly or by throwing, `settle()` runs once: `settleAnswer`
-   (`src/streamOutcome.ts`) keeps a complete answer, keeps partial text flagged `interrupted`, or
-   replaces a message with no text (or an `error` event's) with the localized error.
-   Never leave it cycling
-
-A reload mid-stream leaves `inFlight` set; `App` runs `recoverInterrupted` on the saved history,
-which flags that message as cut off. `docs/stream-protocol.md` covers the
-endings, the notes and the rule for older saved histories.
-
-**Session management:** `session_id` lives in `localStorage` under `session_id`. Cleared by
-"New chat" (header, after `NewChatDialog` confirms). History is replayed server-side from DynamoDB, so the client sends only the new
-question, so follow-up questions work without sending prior turns.
-
-**Constraints:** Max 30 messages (15 exchanges), below the server's 25-exchange replay window.
-
-## Feedback System (FeedbackModal.tsx)
-
-The "Geri bildirimde bulun" pill on an AI message opens `FeedbackModal` (a 5-star rating and an
-optional comment) once the reveal completes, and only when the message has a `timestamp`. It
-`POST`s to `feedbackUrl` from `/config.json`. A failed submit keeps the dialog open with the user's
-input and an inline error. The endpoint answers **404** when `(session_id, timestamp)` matches no
-stored exchange, which a retry cannot fix. Thanking the user for a rating that went nowhere is the
-failure to avoid. A 200 or 404 records the answer in `localStorage` (`src/feedbackDone.ts`), so its
-button stays hidden after a reload. `docs/components.md` has the request body, rating
-scale and modal details.
+`README.md` and `README.tr.md` say the same thing in two languages. Edit both.
 
 ## Styling
-- Tailwind CSS v4, configured CSS-first: no `tailwind.config.js`; the theme lives in
-  `src/index.css`. It builds through `@tailwindcss/postcss`. v4 needs Safari 16.4+,
-  Chrome 111+, Firefox 128+; older browsers get broken styles with no graceful degradation.
-- Colors are roles, shadcn-named, each defined twice in `index.css`: under `:root` (light) and
-  `.dark`. Components use the role (`bg-background`, `text-muted-foreground`, `bg-primary`),
-  never a hex value. `--color-*: initial` in `@theme inline` removes Tailwind's palette, so
-  `bg-gray-800` and the like compile to nothing.
-  - `primary` is Hacettepe red: `#b72e2e` light, `#d8494a` dark (lifted for contrast)
-  - `secondary` is the question pill, `muted` the composer and hover fills, `popover` anything
-    raised (menus, dialogs), `star` the rating
-- Dark mode is the `.dark` class on `<html>` (`@custom-variant dark`), never
-  `prefers-color-scheme` directly, so the user's explicit choice wins over the OS.
-- Font: IBM Plex Sans 400/500/600 from `@fontsource`, imported in `main.tsx`. It cannot be
-  `@import`-ed from `index.css`: Tailwind's PostCSS plugin inlines the file but leaves its
-  relative `url()`s pointing at font files Vite never copies, and the font silently falls back.
-- `.markdown` in `index.css` styles answers (lists, links, tables, code). The typography plugin
-  is not installed; Tailwind's preflight otherwise strips list bullets. Its rules are
-  unlayered, so they beat every Tailwind utility on elements inside an answer. Exclude new
-  elements by class (`.markdown a:not(.cite)`) rather than fighting them with utilities.
-- Scrollbar: global in `@layer base`, thin, thumb `--scrollbar`, no track.
-- `feedback-icon-wiggle`: one-shot damped rotation (8° → 6° → 3°) on feedback button
-  appearance. `animate-breathe` pulses the deer while an answer is pending. `example-chip` fades
-  and lifts each example question in, staggered by its `--chip-delay`. All three respect
-  `prefers-reduced-motion`.
+- Tailwind v4 is configured in `src/index.css`, with no `tailwind.config.js`. It needs Safari 16.4+,
+  Chrome 111+ or Firefox 128+; older browsers get broken styles.
+- Colors are roles, defined in `index.css` under `:root` and `.dark`. Use the role (`bg-background`,
+  `text-muted-foreground`, `bg-primary`), never a hex value. Tailwind's own palette is removed, so
+  `bg-gray-800` compiles to nothing.
+- Dark mode is the `.dark` class on `<html>`, never `prefers-color-scheme`, so the user's choice wins.
+- IBM Plex Sans is imported in `main.tsx`. `@import`-ing it from `index.css` breaks the font files' paths,
+  and the font silently falls back.
+- `.markdown` styles answers. Its rules are unlayered and beat every Tailwind utility inside an answer, so
+  exclude new elements by class (`.markdown a:not(.cite)`).
+- Every animation respects `prefers-reduced-motion`.
 
 ## shadcn/ui
-`components.json` + `src/components/ui/`. Add a component with `npx shadcn@latest add <name>`;
-the files are ours to edit. Style `radix-nova`, primitives from the `radix-ui` package, icons
-from `lucide-react`, class merging from `cn` (shadcn's own package).
+Add a component with `npx shadcn@latest add <name>`; the files in `src/components/ui/` are ours to edit.
 
-shadcn now generates for React 19, where `ref` is an ordinary prop, so on React 18 a plain function
-component drops it. A generated component used as a Radix `asChild` trigger then never passes its
-DOM node up, and the popover or tooltip it opens stays off-screen. Wrap such a component in
-`React.forwardRef`, re-apply that after `shadcn add --overwrite`, and check the dev server's
-console, since production builds are silent about it. `docs/components.md` lists which ones are wrapped and
-shows how the failure looks.
+shadcn generates for React 19. On React 18 a plain function component drops `ref`, so a generated component
+used as a Radix `asChild` trigger opens its popover or tooltip off-screen. Wrap it in `React.forwardRef`,
+again after `shadcn add --overwrite`, and check the dev server's console: production builds are silent.
+`docs/components.md` lists the wrapped ones.
 
-Radix behavior questions (what opens on focus or touch, what counts as "outside") are answered
-fastest by `node_modules/@radix-ui/react-<name>/dist/index.mjs`.
-
-`react-refresh/only-export-components` is off for `src/components/ui/**`, which exports
-variant helpers beside components the way upstream does.
-
-## Key Libraries
-| Library | Purpose |
-|---|---|
-| `react-markdown` + `remark-gfm` | Render AI responses as Markdown |
-| `radix-ui` (via shadcn) | Dialog, HoverCard, Popover, ToggleGroup, Tooltip: focus, Esc, ARIA |
-| `lucide-react` | Interface icons |
-| `react-icons` | Only what lucide lacks: `FaStar`/`FaStarHalfStroke`, `FaGithub` |
-| `react-toastify` | Toast notifications |
-| Vite | Build tool + dev server |
+Radix behavior questions are answered fastest by `node_modules/@radix-ui/react-<name>/dist/index.mjs`.
+Icons come from `lucide-react`, and from `react-icons` only for the rating stars.
 
 ## Runtime Config (`/config.json`)
-API paths come from `public/config.json`, fetched via `src/config.ts`'s `loadConfig()`, not
-Vite env vars. Nothing reads `VITE_*`.
+API paths come from `public/config.json`, not Vite env vars. Nothing reads `VITE_*`.
 ```
 { "chatUrl": "/chat", "feedbackUrl": "/feedback" }
 ```
-Vite copies it into `dist/`, and the deploy workflow uploads that copy, so it is what both
-staging and production serve. `config.example.json` is a reference copy. Miss a path and the
-deployed SPA posts to `undefined`. The hand-copied builds on `hacettepe.ai` and `huai` need
-full CloudFront URLs in theirs.
+Staging and production serve this file as it is. The hand-copied builds need full CloudFront URLs in theirs.
+A missing path makes the SPA post to `undefined`.
 
-No API keys. The endpoints are public, protected by WAF rate limiting and an origin-verify
-header that CloudFront adds.
+No API keys. The endpoints are public, protected by WAF rate limiting and an origin-verify header that
+CloudFront adds.
 
 ## Dev Commands
 ```bash
-npm run dev      # start dev server (proxies /chat, /healthz, /feedback to localhost:8000)
-npm run build    # type-check (tsc), then production build; a type error fails it
-npm run typecheck # tsc alone
-npm run preview  # preview production build
-npm run lint     # ESLint
-npm run format   # Prettier, rewrites src, scripts and the two config files
-npm run format:check  # the same, but only reports; CI runs it
-npm run check:smoothing  # reveal math (scripts/check-smoothing.mjs); see Testing
-npm run check:citations  # bubble placement (scripts/check-citations.mjs); see Testing
-npm run check:example-questions  # example question pools and the draw (scripts/check-example-questions.mjs); see Testing
-npm run check:stream-outcome  # how a stream ends and the reload repair (scripts/check-stream-outcome.mjs); see Testing
-npm run check:feedback-done  # the record of rated answers (scripts/check-feedback-done.mjs); see Testing
-npm run check:limit-notice  # the spend-limit toast (scripts/check-limit-notice.mjs); see Testing
-npm run check:release-version  # when a release needs a version bump (scripts/check-release-version.mjs); see Testing
-npm run check:browser  # asks one question in the built page (scripts/check-browser.mjs); build first
+npm run dev           # dev server; proxies /chat, /healthz and /feedback to localhost:8000
+npm run build         # tsc, then the production build
+npm run preview       # serve the production build
+npm run lint          # must stay at zero problems
+npm run format        # Prettier over src, scripts and the config files; format:check only reports
+npm run typecheck
+npm run check:<name>  # see Testing
 ```
 
-`npm run lint` passes with zero problems; treat any new one as a regression. `react/prop-types`
-is off in `eslint.config.js`, since TypeScript checks props. The `typescript-eslint` presets come
-last in that file and apply to `src` only: placed first, the base `no-undef` and
-`no-unused-vars` rules override them and misfire on type-only code.
-
-`vite.config.js`, `eslint.config.js` and the scripts stay plain JavaScript; `tsconfig.json`
-includes only `src`.
-
-`npm install` warns that esbuild's postinstall is not approved. Harmless: the build works without
-it. Leave it unapproved unless a build actually fails on esbuild.
-
-Full-stack dev needs the backend running alongside:
+For UI work without the backend or AWS, run `node scripts/mock-chat.mjs --port 8000` beside `npm run dev`.
+With the real backend:
 ```bash
 cd ../hacettepe-ai-backend && ORIGIN_VERIFY_SECRET= uv run uvicorn app.main:app --reload
 ```
-The empty `ORIGIN_VERIFY_SECRET=` is required. The backend's `.env` sets the real secret (CDK
-refuses to synth without it), and with it set every `/chat` from the dev proxy gets a 403,
-since only CloudFront adds the header. `load_dotenv()` never overrides a variable already in
-the environment, and the check treats an empty secret as unset.
-Vite's proxy does not buffer, so streaming is visible in dev.
+The empty `ORIGIN_VERIFY_SECRET=` is required. The backend's `.env` sets the real one, and without
+CloudFront's header every `/chat` would then get a 403.
+
+`vite.config.js`, `eslint.config.js` and the scripts stay plain JavaScript; `tsconfig.json` includes only
+`src`. In `eslint.config.js` the `typescript-eslint` presets come last, or the base rules override them.
+
+`npm install` warns that esbuild's postinstall is not approved. Harmless, leave it unapproved.
 
 ## Testing
-No test runner (no vitest/jest). Standalone Node scripts check the pure logic, and one opens the
-built page:
-- `npm run check:browser` → `scripts/check-browser.mjs`, which serves `dist/` with
-  `scripts/mock-chat.mjs` as the backend, asks one question in headless Chromium, and fails on a
-  page error or if the answer, its source or the feedback button never shows. Build first, and get
-  the browser once with `npx playwright install --only-shell chromium`. The reply is scripted, so
-  it cannot notice the real backend changing its events: change the mock with `src/types.ts`.
-- `npm run check:smoothing` → `scripts/check-smoothing.mjs`, driving `useSmoothedText`'s
-  `advance()` over simulated chunky arrivals. It imports `useSmoothedText.ts` directly, relying
-  on Node's built-in type stripping (Node 22.18+), which is why `tsconfig.json` sets
-  `erasableSyntaxOnly`: an `enum` in that file would break the script, not the build. It exists
-  because the reveal math fails quietly: a step that never quite reaches the goal drops the last
-  characters of every answer, which is easy to miss by eye.
-- `npm run check:citations` → `scripts/check-citations.mjs`, running `placeCitations` over
-  mdast from the parser react-markdown uses (`mdast-util-from-markdown` + gfm, devDependencies
-  for this script only). Covers the paragraph-end boundary, gaps, nested lists, table cells,
-  uncited sources and an emoji before an offset.
-- `npm run check:example-questions` → `scripts/check-example-questions.mjs`, running `pickRandom` from
-  `src/exampleQuestions.ts` over seeded draws. It fails on a repeated entry in one draw, a pool that
-  is reordered or skewed, and any pool entry containing "Placeholder" or "Yer tutucu". It cannot say
-  whether a question gets a good answer. Only sending it to `/chat` shows that.
-- `npm run check:stream-outcome` → `scripts/check-stream-outcome.mjs`, covering `settleAnswer`'s
-  endings (including a clean end with no text and a `discard` before a break) and
-  `recoverInterrupted` on mid-stream, placeholder and 3.3.0 histories.
-- `npm run check:feedback-done` → `scripts/check-feedback-done.mjs`, driving `src/feedbackDone.ts`
-  with a Map-backed store: per-session keys, a missing `session_id`, the 300-entry cap, corrupt
-  data and storage that throws.
-- `npm run check:limit-notice` → `scripts/check-limit-notice.mjs`, covering `parseSpendLimit` and
-  `limitNoticeText` in `src/limitNotice.ts`.
-- `npm run check:release-version` → `scripts/check-release-version.mjs`, covering the rule in
-  `scripts/release-version.mjs` for when a pull request into `main` must bump the version.
-- No script stresses the NDJSON stream reader. After changing it, feed it 1-byte chunks, which
-  split every line and every multi-byte UTF-8 character.
-- Anything that has to be seen in a browser (layout, animation, streaming, touch, a comparison
-  with the previous commit) is the `verify-ui-visually` skill, `.claude/skills/verify-ui-visually/`.
-  It runs the mock `/chat` and a scratch build on spare ports, so it needs no AWS and leaves `dist/`
-  and a real backend on `:8000` alone.
+No test runner. Each `check:*` script covers logic that fails quietly, and its header says how. They import
+`.ts` files through Node's type stripping (Node 22.18+), which is why `tsconfig.json` sets
+`erasableSyntaxOnly`.
+
+| `npm run check:` | Covers |
+|---|---|
+| `smoothing` | `useSmoothedText`'s reveal reaches the end of every answer |
+| `citations` | where source bubbles land in the answer |
+| `example-questions` | the pools and the random draw, not whether a question gets a good answer |
+| `stream-outcome` | how a stream ends, and the repair after a reload |
+| `feedback-done` | the record of rated answers |
+| `limit-notice` | the spend-limit toast |
+| `copy-text` | what the copy button copies |
+| `release-version` | when a PR into `main` needs a version bump |
+| `browser` | the built page: data notice, one question, its source, feedback and copy buttons |
+
+`check:browser` needs a build first, and the browser once: `npx playwright install --only-shell chromium`. Its
+backend is `scripts/mock-chat.mjs`, so change the mock with `src/types.ts`. A new script also goes into
+`ci.yml` and `CONTRIBUTING.md`.
+
+Anything that has to be seen (layout, animation, streaming, touch) is the `verify-ui-visually` skill. Its
+`drive.mjs` screenshots the main screens at four sizes in both languages and themes. It leaves `dist/` and a
+backend on `:8000` alone.
 
 ## Deploy
-`.github/workflows/deploy.yml` does it: a push to `dev` deploys staging
-(`https://dbgfaw6m4zsp7.cloudfront.net`), and a merge into `main` deploys production. Nothing
-is deployed by hand. The workflow uploads `dist/` to the bucket and clears the CloudFront
-cache, using a short-lived AWS login that can do only that. Only `assets/` is cached for a year, because its file names
-carry a content hash; a file added to `public/` is checked on every request. It never deletes files, since a
+GitHub Actions (`.github/workflows/deploy.yml`) deploys two CloudFront sites: a push to `dev` updates staging
+(`https://dbgfaw6m4zsp7.cloudfront.net`) and a merge into `main` updates production. The bucket, CloudFront
+and the AWS login come from the backend repo's CDK stacks; their names are repository variables here
+(`STAGING_*`, `PRODUCTION_*`).
+
+`hacettepe.ai` and `huai.hacettepe.edu.tr`, the sites people use, are separate: Bilgi İşlem uploads those by
+hand. After a release, give them a zip of `dist/` built from the released commit, with full production
+CloudFront URLs in its `config.json`. Until they upload it, those users stay on the old version, and the link
+preview, which `index.html` loads from `https://hacettepe.ai`, does not work.
+
+Only `assets/` is cached for a year, since its file names carry a hash. The deploy never deletes files: a
 browser with the old `index.html` open still asks for its bundle.
 
-The bucket, CloudFront and that login come from the backend repo's CDK stacks. Their names are
-repository variables here (`STAGING_*`, `PRODUCTION_*`).
-
-`main` requires a pull request with three passing checks: `check`, `deploy` (the staging deploy
-of that commit) and `version` (shipped files changed, so the version must be new).
-
-**Identifying a live build.** `package.json`'s version is substituted into the bundle at build
-time via Vite `define` as `__APP_VERSION__`, and rendered in `InfoModal.tsx`. Bump it *before*
-building, or two different builds report the same version. The hashed asset filename in
-`index.html` is the fallback identifier and is always exact.
-
-**Releases.** Bump the version in its own `chore:` commit on `dev`, then open the PR into
-`main`. The workflow tags `vX.Y.Z` on the merge commit, which `dev` never contains, so
-`git describe` on `dev` finds no tag. Read the current version from `package.json` or
-`git tag --sort=-creatordate`.
-GitHub closes an issue only when a closing keyword reaches `main`, so the release PR body lists
-`Closes #N` for each issue fixed on `dev`.
+**Releases.** Bump `package.json`'s version in its own `chore:` commit on `dev`, then open the PR into `main`.
+Three checks must pass: `check`, `deploy` (staging, for that commit) and `version`. The version shows in the
+About dialog, which is how to tell what a site is running. The workflow tags `vX.Y.Z` on the merge commit,
+which `dev` never contains, so list tags with `git tag --sort=-creatordate`. An issue closes only when
+`Closes #N` reaches `main`, so the release PR body lists each one fixed on `dev`.
 
 ## Claude Code Hooks (`.claude/settings.json`)
-- Any Edit/Write to `.ts`/`.tsx`/`.js`/`.jsx` auto-runs `eslint --fix` and then `prettier --write` afterward, so there is no need to re-lint or reformat a file you just edited.
-- Edits to `.env`/`.env.*` are blocked by a PreToolUse hook, so ask the user to change it. Nothing in `src/` reads that file, whatever the hook's message says about live URLs.
+- Edit and Write on `.ts`, `.tsx`, `.js` and `.jsx` files run ESLint and Prettier afterward. Changes made from
+  the shell do not: run `npm run format`.
+- Edits to `.env` files are blocked, so ask the user to change them. Nothing in `src/` reads one.
 
-## Notable Conventions
-- All components are functional with hooks
-- Prettier owns layout (`.prettierrc.json`: no semicolons, single quotes, 4 spaces, width 110; 2 spaces
-  for CSS and JSON). `src/components/ui/` is excluded, because `shadcn add` regenerates it in its own
-  style. The one reformat commit is listed in `.git-blame-ignore-revs`; run
-  `git config blame.ignoreRevsFile .git-blame-ignore-revs` for local blame (GitHub reads it itself).
-- Two ways text reaches the screen:
-  - **Streamed answers**: `src/hooks/useSmoothedText.ts`, revealing toward whatever the server
-    has sent so far.
-  - **History, human turns, error messages**: instant. `useSmoothedText` distinguishes these
-    from a streamed answer by whether the text was already there when the component mounted, so
-    no flag is threaded through `ChatInput` or persisted to `localStorage` for it.
-  The greeting is static text in `App.tsx`'s empty state and never enters `chatHistory`. Old
-  `localStorage` histories may carry a `skipTypewriter` field, which is ignored.
-- **Placeholder**: `LOADING_MESSAGES` cycled by `src/hooks/useCyclingText.ts` (reusable; also
-  used by `LoadingScreen.tsx`) at 45ms/char, 220ms for dots, 700ms between messages. One array
-  per language, at module level: the hook restarts whenever the array's identity changes. It
-  holds one message per language (`'Düşünüyor...'`, `'Thinking...'`), because it runs on a timer
-  with no connection to the backend and can only claim that the question was sent. Never add a
-  state such as searching to it; those come from the server's `status` events.
-- No `dangerouslySetInnerHTML` anywhere; `InfoModal.tsx` keeps its text as paragraph arrays
-- No routing: single view SPA
+## Conventions
+- Prettier owns layout. `src/components/ui/` is excluded, because `shadcn add` regenerates it. For blame,
+  run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
+- The placeholder's cycling text (`LOADING_MESSAGES`) runs on a timer and knows only that the question was
+  sent. Never add a state such as searching to it; those come from the server's `status` events. Keep such
+  arrays at module level, since `useCyclingText` restarts when their identity changes.
+- No `dangerouslySetInnerHTML`, no router.

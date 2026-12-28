@@ -24,7 +24,7 @@ Time-bound wording ("this term", a year) answers unreliably. On 2026-10-13:
 - "When does the academic year start and end?" returned a stale 2024-2025 calendar in every run.
 - "Bu dönemin akademik takvimi nedir?" answered in 2 of 5 runs and gave up in the other 3.
 
-When the agent loop uses up its tool iterations it gives up with "I don't have information on that." (backend issue #45). The client shows that text in the UI language, see the API Integration section of `CLAUDE.md`.
+When the agent loop uses up its tool iterations it gives up with "I don't have information on that." (backend issue #45). The client shows that text in the UI language, see the API section of `CLAUDE.md`.
 
 ## What was tested
 

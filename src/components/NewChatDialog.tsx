@@ -29,8 +29,8 @@ const NewChatDialog = ({ open, onOpenChange, onConfirm, language }: NewChatDialo
                     <DialogTitle>{tr ? 'Yeni sohbet başlatılsın mı?' : 'Start a new chat?'}</DialogTitle>
                     <DialogDescription>
                         {tr
-                            ? 'Bu sohbet silinir ve asistan önceki soruları hatırlamaz.'
-                            : 'This chat is deleted, and the assistant will not remember earlier questions.'}
+                            ? 'Bu sohbet tarayıcınızdan silinir ve asistan önceki soruları hatırlamaz.'
+                            : 'This chat is removed from your browser, and the assistant will not remember earlier questions.'}
                     </DialogDescription>
                 </DialogHeader>
                 <DialogFooter className="mx-0 mb-0 border-t-0 bg-transparent p-0">

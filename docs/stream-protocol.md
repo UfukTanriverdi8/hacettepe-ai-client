@@ -1,6 +1,6 @@
 # Stream behavior and source bubbles
 
-Detail behind the "API Integration" section of `CLAUDE.md`, which keeps the event table and the framing rules. Read this before changing the stream reader in `ChatInput.tsx`, `useSmoothedText`, or `CitationBubbles`.
+Detail behind the "API" section of `CLAUDE.md`, which keeps the event table and the framing rules. Read this before changing the stream reader in `ChatInput.tsx`, `useSmoothedText`, or `CitationBubbles`.
 
 ## Smoothing the reveal
 
