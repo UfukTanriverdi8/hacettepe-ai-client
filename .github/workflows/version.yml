@@ -15,5 +15,5 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - run: node scripts/release-version.mjs origin/main

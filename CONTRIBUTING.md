@@ -15,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-The app talks to the backend through `/chat` and `/feedback`. Most UI work does not need the backend, but a real answer does. `CLAUDE.md` explains how to run it alongside (see Dev Commands).
+The app talks to the backend through `/chat` and `/feedback`. Most UI work does not need the real backend: run `node scripts/mock-chat.mjs --port 8000` in a second terminal for scripted answers. `CLAUDE.md` explains how to run the real one (see Dev Commands).
 
 ## Before you open a PR
 
@@ -31,7 +31,15 @@ npm run build
 npm run check:smoothing
 npm run check:citations
 npm run check:example-questions
+npm run check:stream-outcome
+npm run check:feedback-done
+npm run check:limit-notice
+npm run check:copy-text
+npm run check:release-version
+npm run check:browser
 ```
+
+`check:browser` needs a browser once: `npx playwright install --only-shell chromium`.
 
 The checks cover code, not the screen, so a clean build can still render wrong. If your change affects what users see, open it in the browser and say what you looked at. Screenshots help.
 

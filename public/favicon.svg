@@ -1,5 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#b72e2e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <style>@media (prefers-color-scheme: dark) { svg { stroke: #d8494a } }</style>
-  <path d="M9 10 7 5M7 5 4.5 3M7 5l2.5-1.5M15 10l2-5M17 5l2.5-2M17 5l-2.5-1.5" />
-  <path d="M8.5 10.5h7l-1.2 5L12 21l-2.3-5.5z" />
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="3 3 58 58" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M21 3H43C54 3 61 10 61 21V43C61 54 54 61 43 61H8.5C5.2 61 3 58.8 3 55.5V21C3 10 10 3 21 3Z" fill="#b72e2e" stroke="none" />
+  <g id="half" transform="translate(28.5 0)">
+    <path d="M1.7 23.5C2.3 18.3 9.2 18.8 9.2 9.2M8.7 14.5C12.1 14.3 13.9 12.5 14.2 9.9M5.7 17.8C4.3 16.3 3.9 13.9 4.1 11.4" stroke-width="2.5" />
+    <path d="M-.1 21C2.3 21 3.9 22 4.6 23.5C6.9 23.4 9 22.8 10.9 21.8C10.5 26 8 28.7 4.3 29C4 32.5 3 34.5 3 39H-.1Z" fill="#fff" stroke="none" />
+  </g>
+  <use xlink:href="#half" transform="translate(57 0) scale(-1 1)" />
+  <path d="M28.5 37V52M28.5 47C28.5 41.7 32.3 39.3 37.5 39.3S46.5 42.2 46.5 48V52" stroke-width="6" />
 </svg>

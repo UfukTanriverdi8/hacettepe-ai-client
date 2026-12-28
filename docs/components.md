@@ -21,6 +21,12 @@ Detail behind two sections of `CLAUDE.md`. Read this before changing `FeedbackMo
 - The endpoint answers **404** when `(session_id, timestamp)` matches no stored exchange, either because it aged out under the 180-day TTL or was never written. A retry cannot fix that, so the dialog says the answer is no longer stored, disables Submit, and records the answer as done. Thanking the user for a rating that went nowhere is the failure to avoid here.
 - Stars and comment survive Cancel or Esc within a page: `FeedbackModal` stays mounted while the answer has a `timestamp`, and Radix only unmounts the dialog content. A reload clears an unsent comment.
 
+## Copy button (`CopyButton.tsx`)
+
+- An icon button before the feedback pill. It shows once the answer has settled and finished revealing, on complete, cut-off and unsaved answers, and stays after rating. Error messages have none.
+- It copies `toPlainText(message)`: Markdown marks are dropped, lists keep their dashes and numbers, and a link becomes `text (address)`. Source numbers are not in the message text, so they are never copied.
+- The icon turns into a check mark for two seconds. If the browser refuses the clipboard, a toast says so. `navigator.clipboard` exists only on HTTPS and `localhost`.
+
 ## shadcn on React 18: `ref` on generated components
 
 shadcn now generates for React 19, where `ref` is an ordinary prop. On React 18 a plain function component drops it. A generated component used as a Radix `asChild` trigger then never passes its DOM node up, and the popover or tooltip it opens stays unpositioned at `translate(0, -200%)`, off-screen.

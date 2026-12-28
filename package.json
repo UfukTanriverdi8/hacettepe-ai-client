@@ -1,7 +1,8 @@
 {
   "name": "hacettepe-ai-client",
   "private": true,
-  "version": "3.4.2",
+  "version": "3.5.0",
+  "author": "Ufuk Tanrıverdi (https://github.com/UfukTanriverdi8)",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -17,6 +18,7 @@
     "check:stream-outcome": "node scripts/check-stream-outcome.mjs",
     "check:feedback-done": "node scripts/check-feedback-done.mjs",
     "check:limit-notice": "node scripts/check-limit-notice.mjs",
+    "check:copy-text": "node scripts/check-copy-text.mjs",
     "check:release-version": "node scripts/check-release-version.mjs",
     "check:browser": "node scripts/check-browser.mjs"
   },

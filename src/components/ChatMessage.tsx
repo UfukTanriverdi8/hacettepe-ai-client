@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm'
 import { MessageSquare } from 'lucide-react'
 import DeerMark from './DeerMark'
 import CitationBubbles from './CitationBubbles'
+import CopyButton from './CopyButton'
 import FeedbackModal from './FeedbackModal'
 import { remarkCitations } from '../citations'
 import { isFeedbackDone, markFeedbackDone } from '../feedbackDone'
@@ -60,6 +61,7 @@ type ChatMessageProps = Pick<
     | 'session_id'
     | 'sources'
     | 'citations'
+    | 'inFlight'
     | 'interrupted'
     | 'unsaved'
 > & {
@@ -76,6 +78,7 @@ const ChatMessage = ({
     session_id,
     sources,
     citations,
+    inFlight,
     interrupted,
     unsaved,
     feedbackUrl,
@@ -96,8 +99,11 @@ const ChatMessage = ({
     // Holds the feedback button back until the text has finished revealing, rather than letting
     // it appear on the `done` event while the smoother is still catching up.
     const isTypingComplete = displayedMsg === message
-    const showFeedbackButton =
-        sender === 'AI' && !isPlaceholder && isTypingComplete && timestamp && !feedbackDone
+    const isFinished = sender === 'AI' && !isPlaceholder && isTypingComplete
+    const showFeedbackButton = isFinished && timestamp && !feedbackDone
+    // A cut-off or unsaved answer is worth copying too. An error message has none of the three.
+    // inFlight keeps the button off a live answer whose reveal has caught up between two chunks.
+    const showCopyButton = isFinished && !inFlight && !!message && !!(timestamp || interrupted || unsaved)
     // Offsets index the full answer, so bubbles wait for the reveal to finish, like the feedback
     // button: added to a partly revealed prefix, they would land on the wrong paragraphs. Memoized
     // so a finished answer's bubbles keep their identity, and an open card its state, when
@@ -127,7 +133,7 @@ const ChatMessage = ({
 
     if (sender === 'Human') {
         return (
-            <div className="max-w-[85%] self-end rounded-[18px] rounded-br-[4px] bg-secondary px-4 py-2 whitespace-pre-wrap text-secondary-foreground">
+            <div className="max-w-[85%] self-end rounded-[18px] rounded-br-[4px] bg-secondary px-4 py-2 wrap-anywhere whitespace-pre-wrap text-secondary-foreground">
                 {displayedMsg}
             </div>
         )
@@ -165,14 +171,20 @@ const ChatMessage = ({
                 {note && (
                     <p className={`text-[13px] text-muted-foreground ${message ? 'mt-2' : ''}`}>{note}</p>
                 )}
-                {showFeedbackButton && (
-                    <button
-                        onClick={() => setShowFeedbackModal(true)}
-                        className="mt-3 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13px] text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                    >
-                        <MessageSquare aria-hidden="true" className="feedback-icon-wiggle size-3.5" />
-                        {language === 'TR' ? 'Geri bildirimde bulun' : 'Give feedback'}
-                    </button>
+                {(showCopyButton || showFeedbackButton) && (
+                    // The copy icon lines up with the answer's text, not its own padding.
+                    <div className="mt-3 -ml-2 flex flex-wrap items-center gap-1">
+                        {showCopyButton && <CopyButton markdown={message} language={language} />}
+                        {showFeedbackButton && (
+                            <button
+                                onClick={() => setShowFeedbackModal(true)}
+                                className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13px] text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                            >
+                                <MessageSquare aria-hidden="true" className="feedback-icon-wiggle size-3.5" />
+                                {language === 'TR' ? 'Geri bildirimde bulun' : 'Give feedback'}
+                            </button>
+                        )}
+                    </div>
                 )}
                 {timestamp && (
                     <FeedbackModal

@@ -1,6 +1,6 @@
 import { ArrowUp } from 'lucide-react'
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
-import type { Dispatch, FormEvent, SetStateAction } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import type { Dispatch, FormEvent, KeyboardEvent, SetStateAction } from 'react'
 import { toast } from 'react-toastify'
 import { Button } from '@/components/ui/button'
 import { limitNoticeText, parseSpendLimit } from '../limitNotice'
@@ -24,6 +24,11 @@ const NO_INFORMATION_MESSAGE = {
     EN: BACKEND_FALLBACK,
     TR: 'Üzgünüm, bu konuda bir bilgi bulamadım.',
 }
+// The backend refuses a longer question with a 422 (ChatRequest in its app/models.py). It counts
+// characters the way [...text] does, so an emoji is one.
+const MAX_QUESTION_LENGTH = 2000
+const COUNTER_FROM = 1800
+
 interface ChatInputProps {
     chatHistory: Message[]
     setChatHistory: Dispatch<SetStateAction<Message[]>>
@@ -40,7 +45,35 @@ export interface ChatInputHandle {
 const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     ({ chatHistory, setChatHistory, sessionId, setSessionId, language, chatUrl }, ref) => {
         const [inputValue, setInputValue] = useState('')
-        const inputRef = useRef<HTMLInputElement>(null)
+        const inputRef = useRef<HTMLTextAreaElement>(null)
+        const length = [...inputValue.trim()].length
+        const tooLong = length > MAX_QUESTION_LENGTH
+
+        // Grows with its text up to the CSS max height, then scrolls. A width change rewraps the text.
+        const fitHeight = () => {
+            const input = inputRef.current
+            if (!input) return
+            input.style.height = 'auto'
+            input.style.height = `${input.scrollHeight}px`
+        }
+        useLayoutEffect(() => {
+            fitHeight()
+            // On a small screen the empty chat scrolls once this grows, and the send button must stay in view.
+            if (inputValue) inputRef.current?.form?.scrollIntoView({ block: 'nearest' })
+        }, [inputValue])
+        useEffect(() => {
+            window.addEventListener('resize', fitHeight)
+            return () => window.removeEventListener('resize', fitHeight)
+        }, [])
+
+        const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+            // isComposing: this Enter accepts a suggestion from an input method, not the question.
+            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+            // A phone's keyboard has no easy Shift+Enter, so there Enter is the new line and the button sends.
+            if (matchMedia('(pointer: coarse)').matches && !(e.ctrlKey || e.metaKey)) return
+            e.preventDefault()
+            e.currentTarget.form?.requestSubmit()
+        }
 
         useImperativeHandle(ref, () => ({
             setValueAndFocus: (value: string) => {
@@ -53,10 +86,10 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
 
         const sendPrompt = async (e: FormEvent<HTMLFormElement>) => {
             e.preventDefault()
-            if (loading) return
-            if (inputValue.trim() === '') return
+            if (loading || tooLong) return
 
-            const currentQuestion = inputValue
+            const currentQuestion = inputValue.trim()
+            if (currentQuestion === '') return
             setInputValue('')
             setLoading(true)
 
@@ -264,27 +297,41 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
             language === 'EN'
                 ? 'What would you like to know about Hacettepe?'
                 : 'Hacettepe hakkında ne öğrenmek istersiniz?'
+        // Shorter than the label, which is cut off on a phone.
+        const hint = language === 'EN' ? 'Ask about Hacettepe' : 'Hacettepe hakkında soru sorun'
 
         return (
             <form
                 onSubmit={sendPrompt}
-                className="flex items-center gap-2 rounded-[22px] border bg-muted py-1.5 pr-1.5 pl-4 transition-colors focus-within:border-primary/50"
+                className="flex items-end gap-2 rounded-[22px] border bg-muted py-1.5 pr-1.5 pl-4 max-[22rem]:gap-1 max-[22rem]:pl-3 transition-colors focus-within:border-primary/50"
             >
-                <input
+                <textarea
                     ref={inputRef}
                     id="chat-input"
-                    type="text"
+                    rows={1}
                     aria-label={label}
-                    placeholder={label}
+                    placeholder={hint}
                     autoComplete="off"
                     value={inputValue}
                     onChange={(e) => setInputValue(e.target.value)}
-                    className="min-w-0 flex-1 bg-transparent py-1.5 text-base outline-none sm:text-[15px]"
+                    onKeyDown={handleKeyDown}
+                    aria-invalid={tooLong}
+                    aria-describedby={length >= COUNTER_FROM ? 'chat-input-length' : undefined}
+                    // Six lines, or three when the window is as short as a phone on its side.
+                    className="max-h-39 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-base leading-6 outline-none placeholder:whitespace-nowrap sm:text-[15px] sm:leading-6 [@media(max-height:26rem)]:max-h-21"
                 />
+                {length >= COUNTER_FROM && (
+                    <span
+                        id="chat-input-length"
+                        className={`pb-2.5 text-xs tabular-nums ${tooLong ? 'font-medium text-destructive' : 'text-muted-foreground'}`}
+                    >
+                        {length}/{MAX_QUESTION_LENGTH}
+                    </span>
+                )}
                 <Button
                     type="submit"
                     size="icon"
-                    disabled={loading || inputValue.trim() === ''}
+                    disabled={loading || length === 0 || tooLong}
                     aria-label={language === 'EN' ? 'Send' : 'Gönder'}
                     className="size-9 rounded-full"
                 >
