@@ -66,7 +66,7 @@ const InfoModal = ({ open, onClose, language }: InfoModalProps) => {
                 <DialogHeader>
                     <DialogTitle>{text.title}</DialogTitle>
                 </DialogHeader>
-                <p className="text-[15px] leading-relaxed text-muted-foreground">{text.about}</p>
+                <p className="leading-relaxed text-muted-foreground sm:text-[15px]">{text.about}</p>
                 <section className="flex flex-col gap-1.5 leading-relaxed text-muted-foreground">
                     <h3 className="text-[15px] font-medium text-foreground">{text.dataTitle}</h3>
                     <p>{text.data}</p>
@@ -80,20 +80,24 @@ const InfoModal = ({ open, onClose, language }: InfoModalProps) => {
                         </a>
                     </p>
                 </section>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-4">
-                    <DeerMark className="size-8 shrink-0 text-primary" />
-                    <p className="flex-1 text-[13px] whitespace-nowrap text-muted-foreground">
-                        {text.role}
-                        <span className="block text-base leading-tight font-semibold tracking-tight text-foreground">
-                            {AUTHOR}
-                        </span>
-                    </p>
-                    <div className="flex gap-3.5 text-[13px]">
-                        <CreditLink href={AUTHOR_GITHUB}>GitHub</CreditLink>
-                        <CreditLink href={AUTHOR_LINKEDIN}>LinkedIn</CreditLink>
+                {/* A phone has no room for the name and the links side by side, so there the links go under
+                    the name. */}
+                <div className="flex items-center gap-3 border-t pt-4">
+                    <DeerMark className="size-12 shrink-0 text-primary sm:size-8" />
+                    <div className="flex flex-1 flex-col gap-1.5 text-[13px] sm:flex-row sm:items-center sm:justify-between">
+                        <p className="text-muted-foreground">
+                            {text.role}
+                            <span className="block text-base leading-tight font-semibold tracking-tight text-foreground">
+                                {AUTHOR}
+                            </span>
+                        </p>
+                        <div className="flex gap-3.5">
+                            <CreditLink href={AUTHOR_GITHUB}>GitHub</CreditLink>
+                            <CreditLink href={AUTHOR_LINKEDIN}>LinkedIn</CreditLink>
+                        </div>
                     </div>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t pt-3.5 text-xs text-muted-foreground">
+                <div className="flex items-center justify-between gap-3 border-t pt-3.5 text-xs text-muted-foreground">
                     <a
                         href={SOURCE_CODE}
                         target="_blank"
@@ -102,8 +106,8 @@ const InfoModal = ({ open, onClose, language }: InfoModalProps) => {
                     >
                         {text.source}
                     </a>
-                    <span>
-                        © 2026 {AUTHOR} · v{__APP_VERSION__}
+                    <span className="whitespace-nowrap">
+                        © 2026 <span className="max-sm:hidden">{AUTHOR} </span>· v{__APP_VERSION__}
                     </span>
                 </div>
             </DialogContent>
